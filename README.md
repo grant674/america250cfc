@@ -21,11 +21,10 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
 - Public form (`/apply/`) → **Cloudflare Turnstile** verified by `submit-application`
   → inserted via service role → an `AFTER INSERT` trigger runs AI screening
   (`screen-application` → Claude) → confirmation email via Resend.
-- When applications close: the "closed, sign up for next year" page is at `/demo/`
-  for review, behind its own passcode (`DEMO_PASSWORD`, edge function). Signups go
-  through `notify-signup`, stored with `source = next_cycle_2027`. Launch steps are
-  in the "Applications closed" note in `netlify.toml`.
-  `/demo2/` is a second version without the next-year signup, behind the same passcode.
+- Applications closed December 1, 2026: the homepage is the "applications are
+  closed" page (styles in `closed.css`) and `/apply/*` redirects to it
+  (`netlify.toml`). `/demo/` (with a next-year signup) and `/demo2/` are the
+  passcode-gated review versions (`DEMO_PASSWORD`, edge function).
 - Judges sign in via magic link (`/judge/`), score blind (applicant identity is
   withheld at the DB level), data gated by Supabase RLS. A judge sees only the
   applications assigned to them.
