@@ -122,23 +122,35 @@ export const handler = async (event) => {
 
   const url = new URL(`${SUPABASE_URL}/rest/v1/applications`);
   url.searchParams.set("select", fields);
-  url.searchParams.set("order", "created_at.desc");
-  url.searchParams.set("limit", "500");
+  // id is a tiebreaker so paging stays stable when created_at values collide.
+  url.searchParams.set("order", "created_at.desc,id.desc");
 
-  const res = await fetch(url, {
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-    },
-  });
+  // Load EVERY application, a page at a time. A single fixed limit silently
+  // dropped the oldest rows (and skewed the stats) once submissions passed it,
+  // and PostgREST caps one response at its max-rows setting anyway.
+  const PAGE_SIZE = 500;
+  const MAX_PAGES = 40; // safety stop at 20,000 rows
+  const rows = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    url.searchParams.set("limit", String(PAGE_SIZE));
+    url.searchParams.set("offset", String(page * PAGE_SIZE));
+    const res = await fetch(url, {
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+    });
 
-  if (!res.ok) {
-    const errText = await res.text();
-    console.error("Supabase fetch failed:", res.status, errText);
-    return { statusCode: 502, headers: noStoreHeaders(), body: JSON.stringify({ error: "fetch failed", detail: errText }) };
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Supabase fetch failed:", res.status, errText);
+      return { statusCode: 502, headers: noStoreHeaders(), body: JSON.stringify({ error: "fetch failed", detail: errText }) };
+    }
+
+    const batch = await res.json();
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
   }
-
-  const rows = await res.json();
 
   // Compute aggregate stats server-side
   const stats = {
