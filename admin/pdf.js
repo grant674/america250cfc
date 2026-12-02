@@ -85,7 +85,16 @@
     ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', '　': ' ',
     '​': '', '‌': '', '‍': '', '﻿': '', '️': '', '\t': '    ',
     '‑': '-', '−': '-', '≤': '<=', '≥': '>=', '≠': '!=', '×': 'x',
+    // Hawaiian okina and similar modifier letters -> curly quotes the font has
+    'ʻ': '‘', 'ʼ': '’', 'ʹ': "'", '′': "'", '″': '"',
+    // bullets and boxes -> the one bullet the font has
+    '●': '•', '○': '•', '◦': '•', '▪': '•', '■': '•',
+    '‣': '•', '⁃': '-', '➢': '•', '➔': '->', '⇒': '=>',
+    '✅': 'v', '☐': '[ ]', '☑': '[x]', '≈': '~', '⁄': '/', '‐': '-',
   };
+  // Anything still unsupported after the swaps: try the character's Unicode
+  // decomposition (ligatures such as "ff", letters with accents the font lacks
+  // such as "a" with a macron), then fall back by kind.
   function makeSanitizer(font) {
     var cache = {};
     function ok(ch) {
@@ -94,15 +103,38 @@
       }
       return cache[ch];
     }
+    function swap(ch) { return Object.prototype.hasOwnProperty.call(SWAPS, ch) ? SWAPS[ch] : null; }
+    var fallbacks = {};
+    function fallback(ch) {
+      if (fallbacks[ch] !== undefined) return fallbacks[ch];
+      var out = null;
+      var parts = Array.from(ch.normalize('NFKD'));
+      if (parts.length > 1 || parts[0] !== ch) {
+        out = parts.map(function (p) {
+          var s = swap(p);
+          return s != null ? s : (ok(p) ? p : '');
+        }).join('');
+        if (!out) out = null;
+      }
+      if (out == null) {
+        var cp = ch.codePointAt(0);
+        if (/\p{M}/u.test(ch)) out = '';                    // stray combining marks (e.g. emoji keycaps)
+        else if (cp >= 0xE000 && cp <= 0xF8FF) out = '•'; // private use: symbol-font bullets pasted from Word
+        else out = ch.length > 1 ? '' : '?';                // emoji dropped, anything else marked
+      }
+      fallbacks[ch] = out;
+      return out;
+    }
     return function (text) {
       var out = '';
-      var chars = Array.from(String(text == null ? '' : text).replace(/\r\n?/g, '\n'));
+      var chars = Array.from(String(text == null ? '' : text).replace(/\r\n?|[\u2028\u2029]/g, '\n'));
       for (var i = 0; i < chars.length; i++) {
         var ch = chars[i];
         if (ch === '\n') { out += ch; continue; }
-        if (Object.prototype.hasOwnProperty.call(SWAPS, ch)) { out += SWAPS[ch]; continue; }
-        if (ch < ' ') continue;
-        out += ok(ch) ? ch : (ch.length > 1 ? '' : '?');
+        var s = swap(ch);
+        if (s != null) { out += s; continue; }
+        if (ch < ' ') continue;                       // other control characters
+        out += ok(ch) ? ch : fallback(ch);
       }
       return out;
     };
