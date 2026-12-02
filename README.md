@@ -48,6 +48,10 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
   [`db/migrations/2026-12-02-ein-check.sql`](db/migrations/2026-12-02-ein-check.sql).
   The Pre-screening panel shows it per application, with an **IRS problems**
   filter. Federal tax-exempt status only, not state good standing.
+- GuideStar: the verification card links to the organization's GuideStar
+  (Candid) profile by EIN and has a field to record what staff saw there (seal
+  level, no seal, no profile). It is a manual record; there is no automated
+  lookup, which would need Candid's paid API.
 - PDF export (admin): **Download as PDF** in an application's drawer, or
   **Export PDF** on a selection in the applications table or the Pre-screening
   panel, builds one PDF in the browser (`admin/pdf.js`, using the pdf-lib

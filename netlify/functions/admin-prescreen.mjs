@@ -8,7 +8,8 @@
 //                                           → staff's own scores, each 0-10
 //                                             (half points allowed), all five
 //   verification: { checks: { nonprofit, organization, eligibility, coi,
-//                             content, duplicate }, notes }
+//                             content, duplicate }, notes,
+//                   guidestar: platinum | gold | silver | bronze | no_seal | no_profile | null }
 //                 each check 'ok' | 'issue' | null
 //
 // The staff override, when present, is the score the ranking uses
@@ -36,6 +37,7 @@ const DIMS = [
 ];
 const CHECK_KEYS = ["nonprofit", "organization", "eligibility", "coi", "content", "duplicate"];
 const MAX_NOTE = 4000;
+const GUIDESTAR_VALUES = ["platinum", "gold", "silver", "bronze", "no_seal", "no_profile"];
 const COLS = "prescore_ai,prescore_admin,prescore_total,prescore_at,verification,verification_status,verified_at";
 
 function constantTimeEq(a, b) {
@@ -128,8 +130,12 @@ export const handler = async (event) => {
     }
     const notes = typeof v.notes === "string" ? v.notes.trim() : "";
     if (notes.length > MAX_NOTE) return reply(400, { error: "note_too_long" });
+    // What staff found on the organization's GuideStar (Candid) profile. A
+    // record only: it does not count toward the verification status.
+    const guidestar = v.guidestar == null || v.guidestar === "" ? null : v.guidestar;
+    if (guidestar !== null && !GUIDESTAR_VALUES.includes(guidestar)) return reply(400, { error: "invalid_guidestar" });
     const status = verificationStatus(checks);
-    patch.verification = { checks, notes, updated_at: now };
+    patch.verification = { checks, notes, guidestar, updated_at: now };
     patch.verification_status = status;
     patch.verified_at = status === "verified" ? now : null;
   }

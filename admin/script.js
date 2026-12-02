@@ -1816,6 +1816,8 @@
     { key: 'content',      label: 'Claims and budget check out', hint: 'Named partners, reported results and budget figures are believable; the video link works.' },
     { key: 'duplicate',    label: 'Not a duplicate', hint: 'No other submission from the same organization or for the same project.' },
   ];
+  var GUIDESTAR_OPTIONS = [['', 'Not checked'], ['platinum', 'Platinum seal'], ['gold', 'Gold seal'], ['silver', 'Silver seal'],
+    ['bronze', 'Bronze seal'], ['no_seal', 'Profile, no seal'], ['no_profile', 'No profile found']];
   var VERIFY_LABEL = { unverified: 'not verified', in_progress: 'in progress', verified: 'verified', issue: 'issue' };
 
   var prescreenSection = document.getElementById('admin-prescreen');
@@ -2276,6 +2278,7 @@
     var ein = einDigits(r);
     var links = [];
     if (ein.length === 9) links.push('<a href="https://projects.propublica.org/nonprofits/organizations/' + ein + '" target="_blank" rel="noopener noreferrer">Look up EIN ' + escHtml(ein.slice(0, 2) + '-' + ein.slice(2)) + ' on ProPublica</a>');
+    if (ein.length === 9) links.push('<a href="https://www.guidestar.org/profile/' + ein.slice(0, 2) + '-' + ein.slice(2) + '" target="_blank" rel="noopener noreferrer">GuideStar profile</a>');
     links.push('<a href="https://apps.irs.gov/app/eos/" target="_blank" rel="noopener noreferrer">IRS Tax Exempt Organization Search</a>');
     if (fieldUrl(r.org_url)) links.push('<a href="' + escHtml(fieldUrl(r.org_url)) + '" target="_blank" rel="noopener noreferrer">Organization website</a>');
     if (fieldUrl(r.proj_video_url)) links.push('<a href="' + escHtml(fieldUrl(r.proj_video_url)) + '" target="_blank" rel="noopener noreferrer">Video</a>');
@@ -2329,6 +2332,13 @@
               '</select></label>';
           }).join(''),
         '</div>',
+        '<label class="prescreen-check prescreen-check--extra">',
+          '<span class="prescreen-check__text"><strong>GuideStar profile</strong><span>What the organization\'s GuideStar (Candid) profile shows. Use the link above. A record only: it does not change the verification status.</span></span>',
+          '<select id="verify-guidestar">',
+            GUIDESTAR_OPTIONS.map(function (o) {
+              return '<option value="' + o[0] + '"' + (((r.verification && r.verification.guidestar) || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join(''),
+          '</select></label>',
         '<label class="admin-edit__field"><span>Verification notes <em>(what was checked, and any problem found)</em></span>',
           '<textarea id="verify-notes" rows="3" maxlength="4000">', escHtml((r.verification && r.verification.notes) || ''), '</textarea></label>',
         '<div class="admin-edit__actions">',
@@ -2407,7 +2417,8 @@
       VERIFY_CHECKS.forEach(function (c) {
         checks[c.key] = drawerBody.querySelector('[data-verify-check="' + c.key + '"]').value || null;
       });
-      savePrescreen({ verification: { checks: checks, notes: document.getElementById('verify-notes').value } }, 'verify-msg', e.target.closest('button'));
+      savePrescreen({ verification: { checks: checks, notes: document.getElementById('verify-notes').value,
+        guidestar: document.getElementById('verify-guidestar').value || null } }, 'verify-msg', e.target.closest('button'));
     } else if (e.target.closest('#btn-run-prescore')) {
       var btn = e.target.closest('button');
       var pmsg = document.getElementById('prescore-msg');

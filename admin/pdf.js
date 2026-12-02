@@ -38,6 +38,8 @@
     rejected: 'Rejected', approved: 'Approved', in_judging: 'In judging', finalist: 'Finalist', winner: 'Winner', archived: 'Archived' };
   var VERIFY_WORD = { unverified: 'Not verified', in_progress: 'In progress', verified: 'Verified', issue: 'Issue found' };
   var CHECK_WORD = { ok: 'Confirmed', issue: 'Issue' };
+  var GUIDESTAR_WORD = { platinum: 'Platinum Seal of Transparency', gold: 'Gold Seal of Transparency', silver: 'Silver Seal of Transparency',
+    bronze: 'Bronze Seal of Transparency', no_seal: 'Profile found, no seal', no_profile: 'No profile found' };
   var IRS_WORD = { active_501c3: 'Active 501(c)(3)', active_other: 'Tax-exempt, not 501(c)(3)', revoked: 'REVOKED',
     pub78_only: 'In Publication 78 only', not_found: 'Not found on the IRS lists', invalid: 'Invalid EIN' };
 
@@ -375,6 +377,7 @@
             var v = ver && ver.checks ? ver.checks[c[0]] : null;
             row(c[1], CHECK_WORD[v] || 'Not checked');
           });
+          if (ver && ver.guidestar) row('GuideStar profile', GUIDESTAR_WORD[ver.guidestar] || ver.guidestar);
           if (ver && ver.notes) row('Notes', ver.notes);
         }
 

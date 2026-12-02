@@ -1783,3 +1783,4 @@ button.assign-score--submitted:hover, button.assign-score--draft:hover, button.a
 .badge--irs-none { background: var(--c-gray); color: var(--fg-65); border-color: var(--line-strong); }
 .prescreen-auto li.is-note::before { content: "!"; color: #8a6d1a; left: 4px; }
 .prescreen-auto li.is-note { color: #6b5412; }
+.prescreen-check--extra { margin: -14px 0 14px; }

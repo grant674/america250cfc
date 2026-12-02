@@ -99,6 +99,7 @@ const PRESCREEN_CSV = [
   ["prescore_at", (a) => a.prescore_at],
   ["verification_status", (a) => a.verification_status],
   ...VERIFY_CHECKS.map((k) => ["verify_" + k, (a) => a.verification?.checks?.[k]]),
+  ["guidestar_profile", (a) => a.verification?.guidestar],
   ["verification_notes", (a) => a.verification?.notes],
   ["verified_at", (a) => a.verified_at],
   // IRS check of the EIN (see db/migrations/2026-12-02-ein-check.sql)
