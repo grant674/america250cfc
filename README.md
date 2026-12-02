@@ -41,6 +41,12 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
   verification issue, ready to approve or send to judging. Judges never see
   pre-scores or verification. Schema in
   [`db/migrations/2026-12-02-prescreening.sql`](db/migrations/2026-12-02-prescreening.sql).
+- PDF export (admin): **Download as PDF** in an application's drawer, or
+  **Export PDF** on a selection in the applications table or the Pre-screening
+  panel, builds one PDF in the browser (`admin/pdf.js`, using the pdf-lib
+  already vendored for the judge portal). Two options: include applicant and
+  organization details (untick for a blind copy) and include the internal
+  review (status, AI screening, pre-score, verification, judges' scores).
 - Judging workflow (admin): tick the 25 finalists in the applications table →
   **Send to judging** → **Invite judge** for each judge → in **Judging →
   Assignments** tick which judge scores which finalist (or *Assign all to every

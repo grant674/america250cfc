@@ -30,7 +30,7 @@ function OptanonWrapper() { }
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="/styles.css?v=15" />
-<link rel="stylesheet" href="/admin/styles.css?v=13" />
+<link rel="stylesheet" href="/admin/styles.css?v=14" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
 <body class="admin-body">
@@ -138,6 +138,31 @@ function OptanonWrapper() { }
   </div>
 </div>
 
+<!-- ============== EXPORT APPLICATIONS AS PDF ============== -->
+<div class="invite-modal" id="pdf-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
+  <div class="invite-modal__scrim" data-pdf-close></div>
+  <div class="invite-modal__panel" role="document">
+    <button class="invite-modal__close" type="button" data-pdf-close aria-label="Close">×</button>
+    <span class="rule-bar" aria-hidden="true"></span>
+    <h2 id="pdf-modal-title" class="invite-modal__title">Export as PDF</h2>
+    <p class="invite-modal__sub" id="pdf-modal-sub">—</p>
+    <label class="remove-judge__check">
+      <input type="checkbox" id="pdf-opt-identity" checked />
+      <span>Include applicant and organization details <em>(name, email, organization, website, EIN). Untick for a blind copy.</em></span>
+    </label>
+    <label class="remove-judge__check">
+      <input type="checkbox" id="pdf-opt-review" checked />
+      <span>Include internal review <em>(status, AI screening, pre-score, verification, judges' scores). Untick for the application only.</em></span>
+    </label>
+    <p class="score-edit__note">One file, each application starting on a new page. The file is made in your browser; nothing is sent anywhere.</p>
+    <div class="invite-form__row">
+      <button type="button" class="invite-submit" id="pdf-go">Download PDF</button>
+      <button type="button" class="admin-judging__toggle" data-pdf-close>Cancel</button>
+      <span class="invite-msg" id="pdf-msg" aria-live="polite"></span>
+    </div>
+  </div>
+</div>
+
 <main id="main">
 
 <section class="container admin-stats" aria-label="Applications at a glance">
@@ -209,6 +234,7 @@ function OptanonWrapper() { }
         <div class="bulk-bar__actions">
           <button type="button" class="btn-mini btn-mini--ok" data-prescreen-status="approved">Approve (shortlist)</button>
           <button type="button" class="btn-mini btn-mini--blue" data-prescreen-status="in_judging">Send to judging</button>
+          <button type="button" class="btn-mini" id="prescreen-bulk-pdf">Export PDF</button>
           <button type="button" class="btn-mini" id="prescreen-bulk-clear">Clear</button>
         </div>
         <span class="rescreen-msg" id="prescreen-bulk-msg" aria-live="polite"></span>
@@ -384,6 +410,7 @@ function OptanonWrapper() { }
       <button type="button" class="btn-mini btn-mini--bad" data-bulk-status="rejected">Reject</button>
       <button type="button" class="btn-mini btn-mini--neutral" data-bulk-status="archived">Archive</button>
       <button type="button" class="btn-mini btn-mini--blue" id="bulk-rescreen">Re-run AI screening</button>
+      <button type="button" class="btn-mini" id="bulk-pdf">Export PDF</button>
       <button type="button" class="btn-mini btn-mini--bad" id="bulk-delete">Delete permanently</button>
       <button type="button" class="btn-mini" id="bulk-clear">Clear</button>
     </div>
@@ -525,6 +552,10 @@ function OptanonWrapper() { }
       <div class="drawer__actions">
         <button type="button" class="btn-mini btn-mini--blue" id="btn-rescreen">Re-run AI screening</button>
         <span id="rescreen-msg" class="rescreen-msg" aria-live="polite"></span>
+      </div>
+      <span class="drawer__foot-label" style="margin-top:14px;">Export</span>
+      <div class="drawer__actions">
+        <button type="button" class="btn-mini btn-mini--blue" id="btn-pdf-application">Download as PDF</button>
       </div>
       <span class="drawer__foot-label" style="margin-top:14px;">Confirmation email</span>
       <div class="drawer__actions">
@@ -668,6 +699,7 @@ function OptanonWrapper() { }
   </div>
 </div>
 
-<script src="/admin/script.js?v=19" defer></script>
+<script src="/admin/pdf.js?v=1" defer></script>
+<script src="/admin/script.js?v=20" defer></script>
 </body>
 </html>

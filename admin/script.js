@@ -2389,6 +2389,67 @@
     }
   });
 
+  // ---------- Export applications as PDF (see /admin/pdf.js) ----------
+  var pdfModal = document.getElementById('pdf-modal');
+  var pdfSub = document.getElementById('pdf-modal-sub');
+  var pdfMsg = document.getElementById('pdf-msg');
+  var pdfGo = document.getElementById('pdf-go');
+  var pdfRows = [];
+  var pdfBusy = false;
+  function setPdfMsg(t, cls) { pdfMsg.textContent = t || ''; pdfMsg.className = 'invite-msg' + (cls ? ' ' + cls : ''); }
+  function closePdfExport() { if (!pdfBusy) pdfModal.setAttribute('aria-hidden', 'true'); }
+  // rows: application rows, in the order they should appear in the file.
+  function openPdfExport(rows) {
+    if (!rows || !rows.length) return;
+    pdfRows = rows.slice();
+    pdfSub.textContent = rows.length === 1
+      ? (rows[0].proj_title || 'Untitled application')
+      : rows.length + ' applications' + (rows.length > 100 ? '. A file this large can take a minute to build.' : '');
+    setPdfMsg('');
+    pdfGo.disabled = false;
+    pdfModal.setAttribute('aria-hidden', 'false');
+  }
+  if (pdfModal) {
+    pdfModal.addEventListener('click', function (e) { if (e.target.closest('[data-pdf-close]')) closePdfExport(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && pdfModal.getAttribute('aria-hidden') === 'false') closePdfExport();
+    });
+    pdfGo.addEventListener('click', async function () {
+      if (pdfBusy || !pdfRows.length) return;
+      pdfBusy = true;
+      pdfGo.disabled = true;
+      setPdfMsg('Building PDF…');
+      try {
+        await window.CFCAdminPdf.download(pdfRows, {
+          identity: document.getElementById('pdf-opt-identity').checked,
+          review: document.getElementById('pdf-opt-review').checked,
+        }, function (done, total) {
+          if (total > 1) setPdfMsg('Building PDF… ' + done + ' of ' + total);
+        });
+        pdfBusy = false;
+        setPdfMsg('Downloaded.', 'is-ok');
+        setTimeout(closePdfExport, 900);
+      } catch (err) {
+        console.error('PDF export failed:', err);
+        setPdfMsg((err && err.message) || 'Could not build the PDF.', 'is-err');
+      } finally {
+        pdfBusy = false;
+        pdfGo.disabled = false;
+      }
+    });
+    document.getElementById('btn-pdf-application').addEventListener('click', function () {
+      if (state.activeRow) openPdfExport([state.activeRow]);
+    });
+    // Main table selection: in the table's current order (newest first).
+    document.getElementById('bulk-pdf').addEventListener('click', function () {
+      openPdfExport((state.rows || []).filter(function (r) { return selectedIds.has(r.id); }));
+    });
+    // Pre-screening selection: in rank order, best pre-score first.
+    document.getElementById('prescreen-bulk-pdf').addEventListener('click', function () {
+      openPdfExport(rankedPool().filter(function (r) { return prescreenSelected.has(r.id); }));
+    });
+  }
+
   // ---------- Bulk selection + status actions (#10) ----------
   var bulkBar = document.getElementById('bulk-bar');
   var bulkCount = document.getElementById('bulk-count');

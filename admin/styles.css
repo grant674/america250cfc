@@ -1774,3 +1774,4 @@ button.assign-score--submitted:hover, button.assign-score--draft:hover, button.a
   flex: none; font: inherit; font-size: 13px; padding: 6px 8px;
   border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--c-black);
 }
+.remove-judge__check em { font-style: normal; color: var(--fg-65); }
