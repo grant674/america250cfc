@@ -80,6 +80,29 @@ const FIELDS = [
   "submission_source", "user_agent",
 ];
 
+// Pre-screening: the ranking score, where it came from, both sets of
+// per-criterion scores, and the staff verification checklist.
+const PRESCREEN_DB_FIELDS = [
+  "prescore_ai", "prescore_admin", "prescore_total", "prescore_at",
+  "verification", "verification_status", "verified_at",
+];
+const PRESCORE_DIMS = ["community", "feasibility", "innovation", "sustainability", "founder_team"];
+const VERIFY_CHECKS = ["nonprofit", "organization", "eligibility", "coi", "content", "duplicate"];
+const PRESCREEN_CSV = [
+  ["prescore_total", (a) => a.prescore_total],
+  ["prescore_source", (a) => (a.prescore_admin ? "staff" : a.prescore_ai ? "ai" : "")],
+  ["prescore_ai_total", (a) => a.prescore_ai?.total],
+  ...PRESCORE_DIMS.map((d) => ["prescore_ai_" + d, (a) => a.prescore_ai?.dims?.[d]]),
+  ["prescore_staff_total", (a) => a.prescore_admin?.total],
+  ...PRESCORE_DIMS.map((d) => ["prescore_staff_" + d, (a) => a.prescore_admin?.dims?.[d]]),
+  ["prescore_staff_note", (a) => a.prescore_admin?.note],
+  ["prescore_at", (a) => a.prescore_at],
+  ["verification_status", (a) => a.verification_status],
+  ...VERIFY_CHECKS.map((k) => ["verify_" + k, (a) => a.verification?.checks?.[k]]),
+  ["verification_notes", (a) => a.verification?.notes],
+  ["verified_at", (a) => a.verified_at],
+];
+
 export const handler = async (event) => {
   if (!SUPABASE_SERVICE_ROLE_KEY) return { statusCode: 500, body: "Missing SUPABASE_SERVICE_ROLE_KEY" };
   if (!ADMIN_PASSWORD) return { statusCode: 500, body: "Missing ADMIN_PASSWORD" };
@@ -93,25 +116,35 @@ export const handler = async (event) => {
   }
 
   const url = new URL(`${SUPABASE_URL}/rest/v1/applications`);
-  url.searchParams.set("select", FIELDS.join(","));
   url.searchParams.set("order", "created_at.desc");
   url.searchParams.set("limit", "2000");
+  const sbHeaders = {
+    apikey: SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+  };
 
-  const res = await fetch(url, {
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-    },
-  });
+  // Pre-screening columns (migration 2026-12-02) are included when they
+  // exist; if the migration isn't applied yet the export goes out without them.
+  let withPrescreen = true;
+  url.searchParams.set("select", FIELDS.concat(PRESCREEN_DB_FIELDS).join(","));
+  let res = await fetch(url, { headers: sbHeaders });
+  if (!res.ok && /42703|does not exist/.test(await res.text())) {
+    withPrescreen = false;
+    url.searchParams.set("select", FIELDS.join(","));
+    res = await fetch(url, { headers: sbHeaders });
+  }
   if (!res.ok) return { statusCode: 502, body: "fetch failed" };
   const apps = await res.json();
 
-  const lines = [FIELDS.join(",")];
+  const header = withPrescreen ? FIELDS.concat(PRESCREEN_CSV.map((c) => c[0])) : FIELDS;
+  const lines = [header.join(",")];
   for (const a of apps) {
     const reasons = Array.isArray(a.ai_screening_reasons)
       ? a.ai_screening_reasons.join("; ")
       : a.ai_screening_reasons;
-    lines.push(FIELDS.map((f) => (f === "ai_screening_reasons" ? reasons : a[f])).map(csvCell).join(","));
+    const cells = FIELDS.map((f) => (f === "ai_screening_reasons" ? reasons : a[f]));
+    if (withPrescreen) for (const c of PRESCREEN_CSV) cells.push(c[1](a));
+    lines.push(cells.map(csvCell).join(","));
   }
 
   const csv = lines.join("\n") + "\n";

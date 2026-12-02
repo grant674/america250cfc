@@ -118,10 +118,17 @@ export const handler = async (event) => {
     "legal_terms", "legal_attribution",
     "status", "ai_screening_result", "ai_screening_reasons", "ai_screening_at",
     "submission_source", "user_agent", "judge_notes",
-  ].join(",");
+  ];
+  // Pre-screening columns (migration 2026-12-02). Requested separately so the
+  // dashboard still loads, without them, if the migration isn't applied yet.
+  const PRESCREEN_FIELDS = [
+    "prescore_ai", "prescore_admin", "prescore_total", "prescore_at",
+    "verification", "verification_status", "verified_at",
+  ];
+  let prescreenReady = true;
 
   const url = new URL(`${SUPABASE_URL}/rest/v1/applications`);
-  url.searchParams.set("select", fields);
+  url.searchParams.set("select", fields.concat(PRESCREEN_FIELDS).join(","));
   // id is a tiebreaker so paging stays stable when created_at values collide.
   url.searchParams.set("order", "created_at.desc,id.desc");
 
@@ -143,6 +150,15 @@ export const handler = async (event) => {
 
     if (!res.ok) {
       const errText = await res.text();
+      // 42703 = undefined column: the pre-screening migration isn't applied.
+      // Start over without those columns instead of failing the dashboard.
+      if (prescreenReady && /42703|does not exist/.test(errText)) {
+        prescreenReady = false;
+        url.searchParams.set("select", fields.join(","));
+        rows.length = 0;
+        page = -1;
+        continue;
+      }
       console.error("Supabase fetch failed:", res.status, errText);
       return { statusCode: 502, headers: noStoreHeaders(), body: JSON.stringify({ error: "fetch failed", detail: errText }) };
     }
@@ -350,6 +366,7 @@ export const handler = async (event) => {
       stats,
       judges_progress: judgesProgress,
       judging,
+      prescreen: { ready: prescreenReady },
       inbox: inboxRows,
       inbox_stats: inboxStats,
       outbound_replies: outboundRows,

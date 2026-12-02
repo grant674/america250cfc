@@ -838,6 +838,7 @@
 
     return [
       aiCard,
+      renderPrescreenCard(r),
       renderScoringSummary(r),
 
       '<section class="drawer__section">',
@@ -1797,6 +1798,597 @@
     });
   }
 
+  // ---------- Pre-screening: AI pre-score + staff verification ----------
+  // Narrows the pool to the finalists. Every application still in the running
+  // gets a pre-score on the judges' rubric (Claude suggests one, staff can
+  // replace it) and a verification checklist that staff fill in. The panel
+  // ranks the pool by pre-score and marks the cut line at FINAL_POOL_TARGET.
+  var PRESCORE_ENDPOINT = '/.netlify/functions/admin-prescore';
+  var PRESCREEN_ENDPOINT = '/.netlify/functions/admin-prescreen';
+  var PRESCORE_WORKERS = 4;
+  // Applications that are out of the running are not ranked.
+  var PRESCREEN_EXCLUDED = ['rejected', 'archived', 'submitted'];
+  var VERIFY_CHECKS = [
+    { key: 'nonprofit',    label: '501(c)(3) status confirmed', hint: 'The EIN belongs to this organization and the IRS lists it as a 501(c)(3), or a fiscal sponsor is confirmed.' },
+    { key: 'organization', label: 'Organization is real and matches', hint: 'Website, name and location match what the application says.' },
+    { key: 'eligibility',  label: 'Eligibility holds up', hint: 'Serves U.S. adults 21+, early-stage / pilot / scaling, no lobbying, partisan work or cash assistance.' },
+    { key: 'coi',          label: 'No conflict of interest', hint: 'Nobody on the team works for, or is immediate family of, PMI U.S., ASU or a program partner.' },
+    { key: 'content',      label: 'Claims and budget check out', hint: 'Named partners, reported results and budget figures are believable; the video link works.' },
+    { key: 'duplicate',    label: 'Not a duplicate', hint: 'No other submission from the same organization or for the same project.' },
+  ];
+  var VERIFY_LABEL = { unverified: 'not verified', in_progress: 'in progress', verified: 'verified', issue: 'issue' };
+
+  var prescreenSection = document.getElementById('admin-prescreen');
+  var prescreenBody = document.getElementById('prescreen-body');
+  var prescreenSub = document.getElementById('prescreen-sub');
+  var prescreenNote = document.getElementById('prescreen-note');
+  var prescreenTools = document.getElementById('prescreen-tools');
+  var prescreenPills = document.getElementById('prescreen-pills');
+  var prescreenMsg = document.getElementById('prescreen-msg');
+  var prescreenRun = document.getElementById('prescreen-run');
+  var prescreenStop = document.getElementById('prescreen-stop');
+  var prescreenSelectTop = document.getElementById('prescreen-select-top');
+  var prescreenShow = document.getElementById('prescreen-show');
+  var prescreenBulk = document.getElementById('prescreen-bulk');
+  var prescreenBulkCount = document.getElementById('prescreen-bulk-count');
+  var prescreenBulkMsg = document.getElementById('prescreen-bulk-msg');
+  var prescreenScroll = document.getElementById('prescreen-scroll');
+  var prescreenTbody = document.getElementById('prescreen-tbody');
+  var prescreenEmpty = document.getElementById('prescreen-empty');
+  var prescreenLegend = document.getElementById('prescreen-legend');
+  var prescreenToggle = document.getElementById('btn-toggle-prescreen');
+  var prescreenSelected = new Set();
+  var prescreenState = { ready: true, filter: 'all', show: '50', running: false, stop: false };
+
+  function setPrescreenMsg(text, cls) {
+    prescreenMsg.textContent = text || '';
+    prescreenMsg.className = 'assign__msg' + (cls ? ' ' + cls : '');
+  }
+  function fmtScore(n) {
+    if (n == null || n === '' || isNaN(Number(n))) return '—';
+    return String(Math.round(Number(n) * 100) / 100);
+  }
+  function inPrescreenPool(r) { return PRESCREEN_EXCLUDED.indexOf(r.status) === -1; }
+  function prescoreSource(r) { return r.prescore_admin ? 'staff' : (r.prescore_ai ? 'ai' : ''); }
+  function prescoreDims(r) {
+    var p = r.prescore_admin || r.prescore_ai;
+    return (p && p.dims) || null;
+  }
+  function verifyState(r) { return r.verification_status || 'unverified'; }
+  function verifyBadge(r) {
+    var s = verifyState(r);
+    return '<span class="badge badge--v-' + escHtml(s) + '">' + escHtml(VERIFY_LABEL[s] || s) + '</span>';
+  }
+
+  // The pool ranked by pre-score, best first. Unscored applications go last.
+  // Ties: community impact (the heaviest criterion), then earliest submission.
+  function rankedPool() {
+    var pool = (state.rows || []).filter(inPrescreenPool);
+    pool.sort(function (a, b) {
+      var at = a.prescore_total == null ? -1 : Number(a.prescore_total);
+      var bt = b.prescore_total == null ? -1 : Number(b.prescore_total);
+      if (bt !== at) return bt - at;
+      var ad = prescoreDims(a), bd = prescoreDims(b);
+      var ac = ad ? ad.community : -1, bc = bd ? bd.community : -1;
+      if (bc !== ac) return bc - ac;
+      return String(a.created_at).localeCompare(String(b.created_at));
+    });
+    return pool;
+  }
+
+  function updatePrescreenBulk() {
+    var n = prescreenSelected.size;
+    prescreenBulk.hidden = n === 0;
+    prescreenBulkCount.textContent = n + ' selected';
+  }
+
+  function renderPrescreen() {
+    if (!prescreenSection) return;
+    if (!prescreenState.ready) {
+      prescreenSub.textContent = 'Not set up yet.';
+      prescreenNote.hidden = false;
+      prescreenNote.textContent = 'The pre-screening columns are missing from the database. Apply ' +
+        'db/migrations/2026-12-02-prescreening.sql in Supabase, then refresh this page.';
+      prescreenTools.hidden = true;
+      prescreenScroll.hidden = true;
+      prescreenLegend.hidden = true;
+      prescreenBulk.hidden = true;
+      prescreenEmpty.hidden = true;
+      return;
+    }
+    prescreenNote.hidden = true;
+    prescreenTools.hidden = false;
+    prescreenLegend.hidden = false;
+
+    var pool = rankedPool();
+    var present = {};
+    pool.forEach(function (r) { present[r.id] = true; });
+    Array.from(prescreenSelected).forEach(function (id) { if (!present[id]) prescreenSelected.delete(id); });
+
+    var scored = pool.filter(function (r) { return r.prescore_total != null; });
+    var unscored = pool.filter(function (r) { return !r.prescore_ai; });
+    var counts = { all: pool.length, top: Math.min(FINAL_POOL_TARGET, scored.length), verified: 0, unverified: 0, issue: 0, unscored: pool.length - scored.length };
+    pool.forEach(function (r) {
+      var v = verifyState(r);
+      if (v === 'verified') counts.verified++;
+      else if (v === 'issue') counts.issue++;
+      else counts.unverified++;
+    });
+    Object.keys(counts).forEach(function (k) {
+      var el = prescreenPills.querySelector('[data-prescreen-count="' + k + '"]');
+      if (el) el.textContent = String(counts[k]);
+    });
+
+    var cut = scored.length >= FINAL_POOL_TARGET ? scored[FINAL_POOL_TARGET - 1] : null;
+    var topVerified = scored.slice(0, FINAL_POOL_TARGET).filter(function (r) { return verifyState(r) === 'verified'; }).length;
+    prescreenSub.textContent = plural(pool.length, 'application') + ' in the running · ' + scored.length + ' pre-scored · ' +
+      counts.verified + ' verified' + (counts.issue ? ' · ' + plural(counts.issue, 'issue') : '') +
+      (cut ? ' · top ' + FINAL_POOL_TARGET + ' cut line at ' + fmtScore(cut.prescore_total) + ' (' + topVerified + ' of them verified)' : '');
+
+    if (!prescreenState.running) {
+      prescreenRun.disabled = unscored.length === 0;
+      prescreenRun.textContent = unscored.length
+        ? 'Pre-score ' + plural(unscored.length, 'unscored application')
+        : 'All pre-scored';
+    }
+    prescreenSelectTop.disabled = scored.length === 0;
+
+    // Rank is the position in the whole pool, whatever the filter shows.
+    var rankOf = {};
+    scored.forEach(function (r, i) { rankOf[r.id] = i + 1; });
+    var f = prescreenState.filter;
+    var view = pool.filter(function (r) {
+      if (f === 'top') return rankOf[r.id] && rankOf[r.id] <= FINAL_POOL_TARGET;
+      if (f === 'verified') return verifyState(r) === 'verified';
+      if (f === 'issue') return verifyState(r) === 'issue';
+      if (f === 'unverified') return verifyState(r) !== 'verified' && verifyState(r) !== 'issue';
+      if (f === 'unscored') return r.prescore_total == null;
+      return true;
+    });
+    var limit = prescreenState.show === 'all' ? view.length : parseInt(prescreenState.show, 10) || 50;
+    var shown = view.slice(0, limit);
+
+    prescreenEmpty.hidden = shown.length !== 0;
+    prescreenScroll.hidden = shown.length === 0;
+    var showCut = f === 'all' && scored.length > FINAL_POOL_TARGET;
+    prescreenTbody.innerHTML = shown.map(function (r) {
+      var rank = rankOf[r.id];
+      var dims = prescoreDims(r);
+      var src = prescoreSource(r);
+      var loc = [r.proj_city, r.proj_state].filter(Boolean).join(', ');
+      var cells = SCORE_DIMS.map(function (d) {
+        return '<td class="prescreen-dim">' + (dims && dims[d.key] != null ? escHtml(fmtScore(dims[d.key])) : '—') + '</td>';
+      }).join('');
+      var rowHtml = [
+        '<tr data-prescreen-id="', escHtml(r.id), '"', (rank && rank <= FINAL_POOL_TARGET ? ' class="is-top"' : ''), '>',
+        '<td class="col-check"><input type="checkbox" class="prescreen-cb" data-prescreen-cb="', escHtml(r.id), '" aria-label="Select"', (prescreenSelected.has(r.id) ? ' checked' : ''), ' /></td>',
+        '<td class="prescreen-rank">', (rank ? rank : '—'), '</td>',
+        '<td class="prescreen-app">',
+          '<span class="assign-app__title">', escHtml(r.proj_title || '—'), '</span>',
+          '<span class="assign-app__org">', escHtml([r.org_name, r.proj_category, loc].filter(Boolean).join(' · ')), '</span>',
+        '</td>',
+        '<td class="prescreen-total">', escHtml(fmtScore(r.prescore_total)),
+          (src ? ' <span class="prescreen-src prescreen-src--' + src + '">' + (src === 'staff' ? 'Staff' : 'AI') + '</span>' : ''),
+        '</td>',
+        cells,
+        '<td>', verifyBadge(r), '</td>',
+        '<td>', statusBadge(r.status), '</td>',
+        '<td class="prescreen-open">›</td>',
+        '</tr>',
+      ].join('');
+      if (showCut && rank === FINAL_POOL_TARGET) {
+        rowHtml += '<tr class="prescreen-cut"><td colspan="' + (8 + SCORE_DIMS.length) + '">Top ' + FINAL_POOL_TARGET + ' cut line</td></tr>';
+      }
+      return rowHtml;
+    }).join('');
+    if (view.length > shown.length) {
+      prescreenTbody.innerHTML += '<tr class="prescreen-more"><td colspan="' + (8 + SCORE_DIMS.length) + '">Showing ' +
+        shown.length + ' of ' + view.length + '. Use "Show" above to see more.</td></tr>';
+    }
+    updatePrescreenBulk();
+  }
+
+  if (prescreenSection) {
+    prescreenToggle.addEventListener('click', function () {
+      var open = prescreenBody.hidden;
+      prescreenBody.hidden = !open;
+      prescreenToggle.textContent = open ? 'Hide' : 'Show';
+      prescreenToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    prescreenPills.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-prescreen-filter]');
+      if (!b) return;
+      prescreenPills.querySelectorAll('.filter-pill').forEach(function (x) { x.classList.remove('is-active'); });
+      b.classList.add('is-active');
+      prescreenState.filter = b.getAttribute('data-prescreen-filter');
+      renderPrescreen();
+    });
+    prescreenShow.addEventListener('change', function () {
+      prescreenState.show = prescreenShow.value;
+      renderPrescreen();
+    });
+    prescreenTbody.addEventListener('change', function (e) {
+      var cb = e.target.closest('.prescreen-cb');
+      if (!cb) return;
+      var id = cb.getAttribute('data-prescreen-cb');
+      if (cb.checked) prescreenSelected.add(id); else prescreenSelected.delete(id);
+      updatePrescreenBulk();
+    });
+    prescreenTbody.addEventListener('click', function (e) {
+      if (e.target.closest('.col-check')) return;
+      var tr = e.target.closest('tr[data-prescreen-id]');
+      if (tr) openDrawer(tr.getAttribute('data-prescreen-id'));
+    });
+
+    // Tick the highest-ranked applications, skipping any with a verification
+    // issue, so they can be approved or sent to judging in one step.
+    prescreenSelectTop.addEventListener('click', function () {
+      var scored = rankedPool().filter(function (r) { return r.prescore_total != null; });
+      var picked = [], skipped = 0;
+      for (var i = 0; i < scored.length && picked.length < FINAL_POOL_TARGET; i++) {
+        if (verifyState(scored[i]) === 'issue') { skipped++; continue; }
+        picked.push(scored[i]);
+      }
+      prescreenSelected.clear();
+      picked.forEach(function (r) { prescreenSelected.add(r.id); });
+      var unverified = picked.filter(function (r) { return verifyState(r) !== 'verified'; }).length;
+      renderPrescreen();
+      prescreenBulkMsg.textContent = 'Top ' + picked.length + ' by pre-score' +
+        (skipped ? ', skipping ' + skipped + ' with a verification issue' : '') +
+        (unverified ? '. ' + unverified + ' of them not verified yet.' : '. All verified.');
+      prescreenBulkMsg.className = 'rescreen-msg';
+    });
+    document.getElementById('prescreen-bulk-clear').addEventListener('click', function () {
+      prescreenSelected.clear();
+      prescreenBulkMsg.textContent = '';
+      renderPrescreen();
+    });
+    prescreenBulk.addEventListener('click', async function (e) {
+      var btn = e.target.closest('[data-prescreen-status]');
+      if (!btn) return;
+      var status = btn.getAttribute('data-prescreen-status');
+      var ids = Array.from(prescreenSelected);
+      if (!ids.length) return;
+      var sel = {};
+      ids.forEach(function (id) { sel[id] = true; });
+      var chosen = (state.rows || []).filter(function (r) { return sel[r.id]; });
+      var notVerified = chosen.filter(function (r) { return verifyState(r) !== 'verified'; }).length;
+      var warn = notVerified ? '\n\nNote: ' + notVerified + ' of these are not verified yet.' : '';
+      var question;
+      if (status === 'in_judging') {
+        var poolAfter = (state.rows || []).filter(function (r) { return sel[r.id] || inPool(r); }).length;
+        question = 'Send ' + ids.length + ' application(s) to judging?\n\nThe judging pool will then hold ' + poolAfter +
+          ' application(s)' + (poolAfter > FINAL_POOL_TARGET ? ', which is MORE than the ' + FINAL_POOL_TARGET + ' finalists planned.' : ' (' + FINAL_POOL_TARGET + ' finalists planned).') +
+          warn + '\n\nJudges will not see them until you assign them under Judging > Assignments.';
+      } else {
+        question = 'Mark ' + ids.length + ' application(s) as approved?' + warn +
+          '\n\nApproved is a shortlist: nothing is sent to the judges or to applicants.';
+      }
+      if (!window.confirm(question)) return;
+      var btns = prescreenBulk.querySelectorAll('button');
+      btns.forEach(function (b) { b.disabled = true; });
+      prescreenBulkMsg.textContent = 'Updating ' + ids.length + '…';
+      prescreenBulkMsg.className = 'rescreen-msg';
+      try {
+        var res = await fetch('/.netlify/functions/admin-bulk-update', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          body: JSON.stringify({ ids: ids, status: status })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        prescreenSelected.clear();
+        prescreenBulkMsg.textContent = '';
+        setPrescreenMsg('Updated ' + ids.length + '. Refreshing…', 'is-ok');
+        setTimeout(fetchData, 800);
+      } catch (err) {
+        prescreenBulkMsg.textContent = 'Update failed.';
+        prescreenBulkMsg.className = 'rescreen-msg is-err';
+      } finally {
+        btns.forEach(function (b) { b.disabled = false; });
+      }
+    });
+
+    prescreenStop.addEventListener('click', function () {
+      prescreenState.stop = true;
+      prescreenStop.disabled = true;
+      setPrescreenMsg('Stopping after the ones in progress…');
+    });
+    prescreenRun.addEventListener('click', runPrescoreBatch);
+  }
+
+  // Copies the pre-screening fields a function returned onto the row in memory.
+  function applyPrescreenFields(id, data) {
+    var targets = (state.rows || []).filter(function (r) { return r.id === id; });
+    if (state.activeRow && state.activeRow.id === id && targets.indexOf(state.activeRow) === -1) targets.push(state.activeRow);
+    ['prescore_ai', 'prescore_admin', 'prescore_total', 'prescore_at', 'verification', 'verification_status', 'verified_at'].forEach(function (k) {
+      if (k in data) targets.forEach(function (r) { r[k] = data[k]; });
+    });
+  }
+
+  // One AI pre-score. Resolves to 'ok' | 'skipped' | 'limited' | 'timeout' |
+  // 'missing' | 'failed'. A rate limit is retried after a pause.
+  async function prescoreOne(id, force) {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var res;
+      try {
+        res = await fetch(PRESCORE_ENDPOINT, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          body: JSON.stringify({ id: id, force: !!force })
+        });
+      } catch (err) { return 'failed'; }
+      if (res.ok) {
+        var data = await res.json().catch(function () { return {}; });
+        applyPrescreenFields(id, data);
+        return data.skipped ? 'skipped' : 'ok';
+      }
+      if (res.status === 401) { window.location.href = '/admin/'; return 'failed'; }
+      if (res.status === 409) return 'missing';
+      if (res.status === 504) return 'timeout';
+      if (res.status !== 429) return 'failed';
+      if (prescreenState.stop) return 'limited';
+      await new Promise(function (resolve) { setTimeout(resolve, 20000); });
+    }
+    return 'limited';
+  }
+
+  // Pre-scores every application in the running that has no AI score yet,
+  // a few at a time. Runs in this page, so the tab has to stay open; stopping
+  // or closing it loses nothing, and the next run picks up where this one left off.
+  async function runPrescoreBatch() {
+    if (prescreenState.running) return;
+    var ids = rankedPool().filter(function (r) { return !r.prescore_ai; }).map(function (r) { return r.id; });
+    if (!ids.length) return;
+    if (!window.confirm('Pre-score ' + ids.length + ' application(s) with AI?\n\n' +
+      'Each one is read and scored on the five judging criteria. This takes a while (roughly ' +
+      Math.max(1, Math.round(ids.length * 20 / PRESCORE_WORKERS / 60)) + ' minutes) and uses the Anthropic API.\n\n' +
+      'Applicants are not contacted and no status changes. Keep this tab open until it finishes. ' +
+      'You can stop at any time and continue later.')) return;
+    prescreenState.running = true;
+    prescreenState.stop = false;
+    prescreenRun.disabled = true;
+    prescreenStop.hidden = false;
+    prescreenStop.disabled = false;
+    function warnLeave(e) { e.preventDefault(); e.returnValue = ''; return ''; }
+    window.addEventListener('beforeunload', warnLeave);
+    var tally = { ok: 0, skipped: 0, limited: 0, timeout: 0, failed: 0 };
+    var done = 0, next = 0, missing = false;
+    function show() {
+      setPrescreenMsg('Pre-scoring… ' + done + ' of ' + ids.length + ' (keep this tab open)');
+    }
+    show();
+    async function worker() {
+      while (next < ids.length && !prescreenState.stop && !missing) {
+        var outcome = await prescoreOne(ids[next++], false);
+        if (outcome === 'missing') { missing = true; break; }
+        tally[outcome]++;
+        done++;
+        if (!prescreenState.stop) show();
+        renderPrescreen();
+      }
+    }
+    var workers = [];
+    for (var w = 0; w < PRESCORE_WORKERS; w++) workers.push(worker());
+    await Promise.all(workers);
+    window.removeEventListener('beforeunload', warnLeave);
+    prescreenState.running = false;
+    prescreenStop.hidden = true;
+    if (missing) {
+      setPrescreenMsg('The pre-screening columns are missing from the database. Apply the 2026-12-02 migration first.', 'is-err');
+    } else {
+      var parts = ['Pre-scored ' + tally.ok];
+      if (tally.skipped) parts.push(tally.skipped + ' already scored');
+      if (tally.timeout) parts.push(tally.timeout + ' timed out');
+      if (tally.limited) parts.push(tally.limited + ' hit the API rate limit');
+      if (tally.failed) parts.push(tally.failed + ' failed');
+      var left = ids.length - done;
+      if (left > 0) parts.push(left + ' not started');
+      var bad = tally.timeout || tally.limited || tally.failed;
+      setPrescreenMsg(parts.join(', ') + '.' + (bad || left > 0 ? ' Press the button again to run the rest.' : ''), bad ? 'is-err' : 'is-ok');
+    }
+    fetchData();
+    renderPrescreen();
+  }
+
+  // ----- Pre-screening card in the application drawer -----
+  function einDigits(r) { return String(r.org_ein || '').replace(/\D/g, ''); }
+  // safeUrl resolves an empty string to this page, so blank fields are no link.
+  function fieldUrl(v) { return v && String(v).trim() ? safeUrl(String(v).trim()) : null; }
+  // Checks the page can do on its own. They inform the staff checklist; they
+  // do not tick anything.
+  function autoChecks(r) {
+    var out = [];
+    var ein = einDigits(r);
+    var einOk = ein.length === 9 && !/^(\d)\1{8}$/.test(ein) && ein !== '123456789';
+    out.push([einOk, einOk ? 'EIN has the right format (' + ein.slice(0, 2) + '-' + ein.slice(2) + ')' : (ein ? 'EIN does not look valid: ' + r.org_ein : 'No EIN provided')]);
+    var no = ['elig_age', 'elig_audience', 'elig_phase', 'elig_scope', 'elig_coi', 'elig_nonprofit'].filter(function (k) {
+      return String(r[k] || '').toLowerCase() !== 'yes';
+    });
+    out.push([no.length === 0, no.length === 0 ? 'All six eligibility questions answered yes' : no.length + ' eligibility question(s) not answered yes']);
+    var ai = r.ai_screening_result;
+    out.push([ai === 'pass', ai ? 'AI eligibility screen: ' + ai : 'AI eligibility screen has not run']);
+    var dup = r.dup_email || r.dup_org;
+    out.push([!dup, dup ? 'Shares ' + (r.dup_org ? 'an organization name' : 'an email') + ' with another submission' : 'No other submission with the same email or organization name']);
+    var total = Number(r.proj_budget_total), raised = Number(r.proj_budget_raised);
+    var budgetOk = total > 0 && !(raised > total);
+    out.push([budgetOk, budgetOk ? 'Budget figures are consistent' : (total > 0 ? 'Amount raised is more than the total budget' : 'No total budget given')]);
+    out.push([!!fieldUrl(r.org_url), fieldUrl(r.org_url) ? 'Organization website provided' : 'No usable organization website']);
+    out.push([true, fieldUrl(r.proj_video_url) ? 'Video link provided' : 'No video link (the video is optional)']);
+    return out;
+  }
+
+  function renderPrescreenCard(r) {
+    if (!prescreenState.ready) return '';
+    var ai = r.prescore_ai, adm = r.prescore_admin;
+    var src = prescoreSource(r);
+    var dimRows = SCORE_DIMS.map(function (d) {
+      var aiVal = ai && ai.dims ? ai.dims[d.key] : null;
+      var admVal = adm && adm.dims ? adm.dims[d.key] : null;
+      var why = ai && ai.rationale ? ai.rationale[d.key] : '';
+      return '<tr>' +
+        '<th scope="row">' + escHtml(d.name) + ' <span class="prescreen-card__w">' + d.weight + '%</span>' +
+          (why ? '<span class="prescreen-card__why">' + escHtml(why) + '</span>' : '') + '</th>' +
+        '<td class="prescreen-card__ai">' + (aiVal != null ? escHtml(fmtScore(aiVal)) : '—') + '</td>' +
+        '<td><input type="number" class="prescreen-card__num" data-prescore-dim="' + d.key + '" min="0" max="10" step="0.5" inputmode="decimal" ' +
+          'value="' + (admVal != null ? escHtml(String(admVal)) : '') + '" aria-label="Staff score for ' + escHtml(d.name) + '" /></td>' +
+      '</tr>';
+    }).join('');
+    function list(title, items) {
+      if (!items || !items.length) return '';
+      return '<div class="group"><dt>' + title + '</dt><dd><ul>' +
+        items.map(function (x) { return '<li>' + escHtml(x) + '</li>'; }).join('') + '</ul></dd></div>';
+    }
+    var checks = (r.verification && r.verification.checks) || {};
+    var ein = einDigits(r);
+    var links = [];
+    if (ein.length === 9) links.push('<a href="https://projects.propublica.org/nonprofits/organizations/' + ein + '" target="_blank" rel="noopener noreferrer">Look up EIN ' + escHtml(ein.slice(0, 2) + '-' + ein.slice(2)) + ' on ProPublica</a>');
+    links.push('<a href="https://apps.irs.gov/app/eos/" target="_blank" rel="noopener noreferrer">IRS Tax Exempt Organization Search</a>');
+    if (fieldUrl(r.org_url)) links.push('<a href="' + escHtml(fieldUrl(r.org_url)) + '" target="_blank" rel="noopener noreferrer">Organization website</a>');
+    if (fieldUrl(r.proj_video_url)) links.push('<a href="' + escHtml(fieldUrl(r.proj_video_url)) + '" target="_blank" rel="noopener noreferrer">Video</a>');
+
+    return [
+      '<div class="ai-card prescreen-card" id="drawer-prescreen">',
+        '<div class="ai-card__head">',
+          '<h4>Pre-score</h4>',
+          '<span class="prescreen-card__total">', escHtml(fmtScore(r.prescore_total)), r.prescore_total != null ? ' / 100' : '',
+            (src ? ' <span class="prescreen-src prescreen-src--' + src + '">' + (src === 'staff' ? 'Staff' : 'AI') + '</span>' : ''),
+          '</span>',
+        '</div>',
+        '<table class="prescreen-card__table">',
+          '<thead><tr><th scope="col">Criterion</th><th scope="col">AI</th><th scope="col">Staff</th></tr></thead>',
+          '<tbody>', dimRows, '</tbody>',
+          '<tfoot><tr><th scope="row">Weighted total</th><td class="prescreen-card__ai">', (ai ? escHtml(fmtScore(ai.total)) : '—'), '</td>',
+            '<td id="prescore-staff-total">', (adm ? escHtml(fmtScore(adm.total)) : '—'), '</td></tr></tfoot>',
+        '</table>',
+        list('Strengths', ai && ai.strengths),
+        list('Concerns', ai && ai.concerns),
+        list('Claims to check', ai && ai.verify),
+        '<label class="admin-edit__field"><span>Staff note on the score <em>(optional; not shown to judges)</em></span>',
+          '<textarea id="prescore-note" rows="2" maxlength="4000">', escHtml((adm && adm.note) || ''), '</textarea></label>',
+        '<div class="admin-edit__actions">',
+          '<button type="button" class="assign__save" id="btn-save-prescore">Save staff scores</button>',
+          '<button type="button" class="admin-judging__toggle" id="btn-run-prescore">', (ai ? 'Re-run AI pre-score' : 'Run AI pre-score'), '</button>',
+          '<span class="rescreen-msg" id="prescore-msg" aria-live="polite"></span>',
+        '</div>',
+        '<p class="prescreen-card__hint">The ranking uses the staff scores when all five are filled in, otherwise the AI scores. ',
+          'Clear all five staff scores and save to go back to the AI score.',
+          (ai && ai.scored_at ? ' AI scored ' + escHtml(fmtDateLong(ai.scored_at)) + ', without seeing the applicant or organization name.' : ''), '</p>',
+
+        '<div class="ai-card__head prescreen-card__vhead">',
+          '<h4>Verification</h4>', verifyBadge(r),
+        '</div>',
+        '<ul class="prescreen-auto">',
+          autoChecks(r).map(function (c) {
+            return '<li class="' + (c[0] ? 'is-ok' : 'is-warn') + '">' + escHtml(c[1]) + '</li>';
+          }).join(''),
+        '</ul>',
+        '<p class="prescreen-card__links">', links.join(' · '), '</p>',
+        '<div class="prescreen-checks">',
+          VERIFY_CHECKS.map(function (c) {
+            var v = checks[c.key] || '';
+            return '<label class="prescreen-check">' +
+              '<span class="prescreen-check__text"><strong>' + escHtml(c.label) + '</strong><span>' + escHtml(c.hint) + '</span></span>' +
+              '<select data-verify-check="' + c.key + '">' +
+                '<option value=""' + (v === '' ? ' selected' : '') + '>Not checked</option>' +
+                '<option value="ok"' + (v === 'ok' ? ' selected' : '') + '>Confirmed</option>' +
+                '<option value="issue"' + (v === 'issue' ? ' selected' : '') + '>Issue</option>' +
+              '</select></label>';
+          }).join(''),
+        '</div>',
+        '<label class="admin-edit__field"><span>Verification notes <em>(what was checked, and any problem found)</em></span>',
+          '<textarea id="verify-notes" rows="3" maxlength="4000">', escHtml((r.verification && r.verification.notes) || ''), '</textarea></label>',
+        '<div class="admin-edit__actions">',
+          '<button type="button" class="assign__save" id="btn-save-verification">Save verification</button>',
+          '<span class="rescreen-msg" id="verify-msg" aria-live="polite"></span>',
+        '</div>',
+      '</div>',
+    ].join('');
+  }
+
+  // Reads the five staff score boxes. { dims } when all five are valid,
+  // { empty: true } when all are blank, otherwise { error }.
+  function readStaffScores() {
+    var dims = {}, filled = 0, bad = null;
+    SCORE_DIMS.forEach(function (d) {
+      var raw = drawerBody.querySelector('[data-prescore-dim="' + d.key + '"]').value.trim();
+      if (raw === '') return;
+      var n = Number(raw);
+      if (isNaN(n) || n < 0 || n > 10 || Math.round(n * 2) !== n * 2) { bad = bad || d.name; return; }
+      dims[d.key] = n;
+      filled++;
+    });
+    if (bad) return { error: bad + ': enter a score from 0 to 10, in half points.' };
+    if (filled === 0) return { empty: true };
+    if (filled < SCORE_DIMS.length) return { error: 'Fill in all five staff scores, or clear all five.' };
+    return { dims: dims };
+  }
+  function refreshPrescreenCard(msgId, text, cls) {
+    var el = document.getElementById('drawer-prescreen');
+    if (el && state.activeRow) el.outerHTML = renderPrescreenCard(state.activeRow);
+    var msg = document.getElementById(msgId);
+    if (msg) { msg.textContent = text || ''; msg.className = 'rescreen-msg' + (cls ? ' ' + cls : ''); }
+    renderPrescreen();
+  }
+  async function savePrescreen(payload, msgId, btn) {
+    var r = state.activeRow;
+    if (!r) return;
+    var msg = document.getElementById(msgId);
+    btn.disabled = true;
+    msg.textContent = 'Saving…'; msg.className = 'rescreen-msg';
+    try {
+      payload.id = r.id;
+      var res = await fetch(PRESCREEN_ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error === 'migration_missing' ? 'Apply the 2026-12-02 migration first.' : 'Save failed.');
+      applyPrescreenFields(r.id, data);
+      refreshPrescreenCard(msgId, 'Saved.', 'is-ok');
+    } catch (err) {
+      msg.textContent = err.message || 'Save failed.'; msg.className = 'rescreen-msg is-err';
+      btn.disabled = false;
+    }
+  }
+  drawerBody.addEventListener('input', function (e) {
+    if (!e.target.closest('[data-prescore-dim]')) return;
+    var v = readStaffScores(), out = document.getElementById('prescore-staff-total');
+    if (!out) return;
+    if (!v.dims) { out.textContent = '—'; return; }
+    var sum = 0;
+    SCORE_DIMS.forEach(function (d) { sum += v.dims[d.key] * d.weight; });
+    out.textContent = fmtScore(sum / 10);
+  });
+  drawerBody.addEventListener('click', async function (e) {
+    var r = state.activeRow;
+    if (!r) return;
+    if (e.target.closest('#btn-save-prescore')) {
+      var v = readStaffScores();
+      var msg = document.getElementById('prescore-msg');
+      if (v.error) { msg.textContent = v.error; msg.className = 'rescreen-msg is-err'; return; }
+      var note = document.getElementById('prescore-note').value;
+      savePrescreen({ admin_scores: v.empty ? null : { dims: v.dims, note: note } }, 'prescore-msg', e.target.closest('button'));
+    } else if (e.target.closest('#btn-save-verification')) {
+      var checks = {};
+      VERIFY_CHECKS.forEach(function (c) {
+        checks[c.key] = drawerBody.querySelector('[data-verify-check="' + c.key + '"]').value || null;
+      });
+      savePrescreen({ verification: { checks: checks, notes: document.getElementById('verify-notes').value } }, 'verify-msg', e.target.closest('button'));
+    } else if (e.target.closest('#btn-run-prescore')) {
+      var btn = e.target.closest('button');
+      var pmsg = document.getElementById('prescore-msg');
+      if (r.prescore_ai && !window.confirm('Re-run the AI pre-score for this application? The current AI scores are replaced. Staff scores are kept.')) return;
+      btn.disabled = true;
+      pmsg.textContent = 'Scoring… this can take up to a minute.'; pmsg.className = 'rescreen-msg';
+      var id = r.id;
+      var outcome = await prescoreOne(id, true);
+      if (!state.activeRow || state.activeRow.id !== id) { renderPrescreen(); return; }
+      if (outcome === 'ok') { refreshPrescreenCard('prescore-msg', 'Pre-scored.', 'is-ok'); return; }
+      var words = { limited: 'The API is rate limited. Try again in a minute.', timeout: 'Timed out. Try again.',
+        missing: 'Apply the 2026-12-02 migration first.' };
+      pmsg.textContent = words[outcome] || 'Pre-score failed.'; pmsg.className = 'rescreen-msg is-err';
+      btn.disabled = false;
+    }
+  });
+
   // ---------- Bulk selection + status actions (#10) ----------
   var bulkBar = document.getElementById('bulk-bar');
   var bulkCount = document.getElementById('bulk-count');
@@ -2055,6 +2647,7 @@
       state.stats = data.stats || null;
       state.judgesProgress = data.judges_progress || [];
       state.judging = data.judging || { ready: false, judges: [], assignments: [], score_status: [] };
+      prescreenState.ready = !data.prescreen || data.prescreen.ready !== false;
       state.inbox = data.inbox || [];
       state.inboxStats = data.inbox_stats || null;
       state.outboundReplies = data.outbound_replies || [];
@@ -2062,6 +2655,7 @@
       updatedAt.textContent = 'Updated ' + new Date(data.fetched_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
       renderJudgesProgress(state.judgesProgress);
       renderAssignments();
+      renderPrescreen();
       renderInbox();
       renderAudit();
       render();

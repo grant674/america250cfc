@@ -1652,3 +1652,125 @@ button.assign-score--submitted:hover, button.assign-score--draft:hover, button.a
 .admin-edit__field textarea { resize: vertical; min-height: 72px; }
 .admin-edit__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .invite-label__hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--fg-45, rgba(0,0,0,0.45)); }
+
+/* ============================================================
+   Pre-screening — ranked pool (AI pre-score + staff verification)
+   ============================================================ */
+.prescreen__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.prescreen__bulk { margin: 12px 0 0; }
+.prescreen-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--font);
+  font-size: 13px;
+  width: 100%;
+}
+.prescreen-table th, .prescreen-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: center;
+  background: var(--c-white);
+  white-space: nowrap;
+}
+.prescreen-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--c-gray);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-65);
+}
+.prescreen-table tbody tr[data-prescreen-id] { cursor: pointer; }
+.prescreen-table tbody tr[data-prescreen-id]:hover td { background: #f6f8fc; }
+.prescreen-table th.prescreen-app, .prescreen-table td.prescreen-app {
+  text-align: left;
+  white-space: normal;
+  min-width: 240px;
+  max-width: 420px;
+}
+.prescreen-table input[type="checkbox"] { width: 17px; height: 17px; cursor: pointer; accent-color: var(--c-blue); vertical-align: middle; }
+.prescreen-rank { font-weight: 700; color: var(--fg-65); font-variant-numeric: tabular-nums; }
+.prescreen-table tr.is-top .prescreen-rank { color: var(--c-blue); }
+.prescreen-total { font-weight: 700; font-size: 15px; color: var(--c-black); font-variant-numeric: tabular-nums; }
+.prescreen-dim { color: var(--fg-65); font-variant-numeric: tabular-nums; }
+.prescreen-open { color: var(--fg-65); }
+.prescreen-src {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: var(--font);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  background: var(--c-gray);
+  color: var(--fg-65);
+  border: 1px solid var(--line-strong);
+}
+.prescreen-src--staff { background: var(--c-blue); border-color: var(--c-blue); color: var(--c-white); }
+.prescreen-table tr.prescreen-cut td {
+  padding: 4px 10px;
+  background: var(--c-yellow);
+  color: var(--c-black);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.prescreen-table tr.prescreen-more td { color: var(--fg-65); font-size: 12px; text-align: left; }
+
+/* Verification state badges (table + drawer) */
+.badge--v-unverified  { background: var(--c-gray); color: var(--fg-65); border-color: var(--line-strong); }
+.badge--v-in_progress { background: rgba(27, 69, 155, 0.10); color: var(--c-blue); }
+.badge--v-verified    { background: var(--c-ok-bg); color: var(--c-ok); }
+.badge--v-issue       { background: rgba(140, 29, 64, 0.10); color: var(--c-red); }
+
+/* Pre-screening card in the application drawer */
+.prescreen-card__total { font-family: var(--font); font-weight: 700; font-size: 18px; color: var(--c-black); white-space: nowrap; }
+.prescreen-card__table { width: 100%; border-collapse: collapse; font-family: var(--font); font-size: 13.5px; margin-bottom: 14px; }
+.prescreen-card__table th, .prescreen-card__table td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.prescreen-card__table thead th { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-65); text-align: left; }
+.prescreen-card__table thead th + th { text-align: center; width: 64px; }
+.prescreen-card__table tbody th, .prescreen-card__table tfoot th { text-align: left; font-weight: 700; color: var(--c-black); }
+.prescreen-card__table td { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.prescreen-card__table tfoot th, .prescreen-card__table tfoot td { border-bottom: 0; }
+.prescreen-card__w { font-weight: 400; font-size: 12px; color: var(--fg-65); }
+.prescreen-card__why { display: block; margin-top: 3px; font-weight: 400; font-size: 13px; line-height: 1.45; color: var(--fg-65); }
+.prescreen-card__ai { color: var(--c-blue); }
+.prescreen-card__num {
+  width: 60px; box-sizing: border-box; padding: 5px 6px; text-align: center;
+  font: inherit; font-weight: 700; color: var(--c-black);
+  border: 1px solid var(--line-strong); border-radius: 6px; background: #fff;
+}
+.prescreen-card__hint, .prescreen-card__links { font-family: var(--font); font-size: 12px; line-height: 1.5; color: var(--fg-65); margin: 10px 0 0; }
+.prescreen-card__links a { color: var(--c-blue); font-weight: 700; }
+.prescreen-card__vhead { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.prescreen-auto { list-style: none; margin: 0; padding: 0; font-family: var(--font); font-size: 13px; line-height: 1.5; }
+.prescreen-auto li { position: relative; padding-left: 20px; color: var(--c-black); }
+.prescreen-auto li::before { position: absolute; left: 0; font-weight: 700; }
+.prescreen-auto li.is-ok::before { content: "✓"; color: var(--c-ok); }
+.prescreen-auto li.is-warn::before { content: "!"; color: var(--c-red); left: 4px; }
+.prescreen-auto li.is-warn { color: var(--c-red); }
+.prescreen-checks { margin: 14px 0; border-top: 1px solid var(--line); }
+.prescreen-check {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+  font-family: var(--font); font-size: 13.5px;
+}
+.prescreen-check__text strong { display: block; color: var(--c-black); }
+.prescreen-check__text span { display: block; font-size: 12px; line-height: 1.45; color: var(--fg-65); }
+.prescreen-check select {
+  flex: none; font: inherit; font-size: 13px; padding: 6px 8px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--c-black);
+}

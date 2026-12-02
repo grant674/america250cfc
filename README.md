@@ -28,6 +28,19 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
 - Judges sign in via magic link (`/judge/`), score blind (applicant identity is
   withheld at the DB level), data gated by Supabase RLS. A judge sees only the
   applications assigned to them.
+- Pre-screening (admin, **Pre-screening** panel): narrows the pool to the 25
+  finalists. **Pre-score** runs Claude over every application still in the
+  running and scores it on the judges' five criteria (0-10 each, weighted to a
+  total out of 100), blind to the applicant and organization name
+  (`admin-prescore` function). The panel ranks the pool by that score and marks
+  the top-25 cut line. Opening an application shows the reasoning, lets staff
+  replace the AI scores with their own, and holds a six-point verification
+  checklist (501(c)(3) status, organization, eligibility, conflicts, claims,
+  duplicates) with lookup links (`admin-prescreen` function, audit-logged).
+  **Select top 25** ticks the highest-ranked applications without a
+  verification issue, ready to approve or send to judging. Judges never see
+  pre-scores or verification. Schema in
+  [`db/migrations/2026-12-02-prescreening.sql`](db/migrations/2026-12-02-prescreening.sql).
 - Judging workflow (admin): tick the 25 finalists in the applications table →
   **Send to judging** → **Invite judge** for each judge → in **Judging →
   Assignments** tick which judge scores which finalist (or *Assign all to every
@@ -53,4 +66,5 @@ changed CSS/JS so browsers refetch. DB/RLS changes are applied in Supabase (see
 `SITE_PASSWORD`, `ADMIN_PASSWORD`, `TOUR_PASSWORD`, `DEMO_PASSWORD`, `NN_AUTH_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`,
 `SUPABASE_ANON_KEY` (public by design), `ANTHROPIC_API_KEY`, `RESEND_API_KEY`,
 `RESEND_INBOUND_SIGNING_SECRET`, `SCREENING_WEBHOOK_SECRET`, `TURNSTILE_SECRET_KEY`.
-Tunable: `SCREENING_HOURLY_CAP` (default 200).
+Tunable: `SCREENING_HOURLY_CAP` (default 200), `PRESCORE_MODEL` (default
+`claude-opus-5-5`), `PRESCORE_EFFORT` (default `medium`).
