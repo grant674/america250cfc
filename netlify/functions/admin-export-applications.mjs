@@ -84,7 +84,7 @@ const FIELDS = [
 // per-criterion scores, and the staff verification checklist.
 const PRESCREEN_DB_FIELDS = [
   "prescore_ai", "prescore_admin", "prescore_total", "prescore_at",
-  "verification", "verification_status", "verified_at",
+  "verification", "verification_status", "verified_at", "ein_check",
 ];
 const PRESCORE_DIMS = ["community", "feasibility", "innovation", "sustainability", "founder_team"];
 const VERIFY_CHECKS = ["nonprofit", "organization", "eligibility", "coi", "content", "duplicate"];
@@ -101,6 +101,14 @@ const PRESCREEN_CSV = [
   ...VERIFY_CHECKS.map((k) => ["verify_" + k, (a) => a.verification?.checks?.[k]]),
   ["verification_notes", (a) => a.verification?.notes],
   ["verified_at", (a) => a.verified_at],
+  // IRS check of the EIN (see db/migrations/2026-12-02-ein-check.sql)
+  ["irs_result", (a) => a.ein_check?.result],
+  ["irs_name_match", (a) => a.ein_check?.name_match],
+  ["irs_name", (a) => a.ein_check?.irs_name],
+  ["irs_state", (a) => a.ein_check?.irs_state],
+  ["irs_ruling", (a) => a.ein_check?.ruling],
+  ["irs_revoked_on", (a) => a.ein_check?.revoked_on],
+  ["irs_checked_at", (a) => a.ein_check?.checked_at],
 ];
 
 export const handler = async (event) => {

@@ -41,6 +41,13 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
   verification issue, ready to approve or send to judging. Judges never see
   pre-scores or verification. Schema in
   [`db/migrations/2026-12-02-prescreening.sql`](db/migrations/2026-12-02-prescreening.sql).
+- IRS EIN check: `applications.ein_check` holds each EIN's status on the IRS's
+  public lists (active 501(c)(3), revoked, not found, invalid) and whether the
+  IRS name matches. It is matched offline against the IRS bulk files and loaded
+  with SQL, not looked up live; see
+  [`db/migrations/2026-12-02-ein-check.sql`](db/migrations/2026-12-02-ein-check.sql).
+  The Pre-screening panel shows it per application, with an **IRS problems**
+  filter. Federal tax-exempt status only, not state good standing.
 - PDF export (admin): **Download as PDF** in an application's drawer, or
   **Export PDF** on a selection in the applications table or the Pre-screening
   panel, builds one PDF in the browser (`admin/pdf.js`, using the pdf-lib

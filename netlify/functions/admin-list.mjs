@@ -123,7 +123,7 @@ export const handler = async (event) => {
   // dashboard still loads, without them, if the migration isn't applied yet.
   const PRESCREEN_FIELDS = [
     "prescore_ai", "prescore_admin", "prescore_total", "prescore_at",
-    "verification", "verification_status", "verified_at",
+    "verification", "verification_status", "verified_at", "ein_check",
   ];
   let prescreenReady = true;
 

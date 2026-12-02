@@ -260,3 +260,5 @@ CREATE POLICY "upload_attachments_for_real_apps" ON storage.objects FOR INSERT T
 -- are deliberately NOT in the judges' column GRANT above: keep it that way.
 -- Full script: db/migrations/2026-12-02-prescreening.sql
 -- ---------------------------------------------------------------------------
+-- Migration 2026-12-02 (b): applications.ein_check (IRS check of org_ein).
+-- Same rule: not in the judges' grant. db/migrations/2026-12-02-ein-check.sql

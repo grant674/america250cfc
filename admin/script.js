@@ -1860,6 +1860,37 @@
     return '<span class="badge badge--v-' + escHtml(s) + '">' + escHtml(VERIFY_LABEL[s] || s) + '</span>';
   }
 
+  // IRS check of the EIN (applications.ein_check, loaded offline from the
+  // IRS's public lists). { level: 'ok' | 'warn' | 'bad' | 'none', short, text }
+  var IRS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmtRuling(v) {
+    var m = /^(\d{4})(\d{2})$/.exec(String(v || ''));
+    return m && IRS_MONTHS[Number(m[2]) - 1] ? IRS_MONTHS[Number(m[2]) - 1] + ' ' + m[1] : '';
+  }
+  function irsCheck(r) {
+    var c = r.ein_check;
+    if (!c || !c.result) return { level: 'none', short: 'not checked', text: 'EIN has not been checked against the IRS lists' };
+    // The stored result is for the EIN as it was when checked.
+    var now = String(r.org_ein || '').replace(/\D/g, '');
+    if (c.ein && c.ein !== now) return { level: 'none', short: 'not checked', text: 'EIN changed since the IRS check (' + c.checked_at + '); not re-checked' };
+    var as = ' (IRS lists as of ' + (c.checked_at || '?') + ')';
+    if (c.result === 'invalid') return { level: 'bad', short: 'invalid EIN', text: 'EIN is a placeholder or not 9 digits' };
+    if (c.result === 'revoked') return { level: 'bad', short: 'revoked', text: 'IRS: tax-exempt status REVOKED' + (c.revoked_on ? ' on ' + c.revoked_on : '') + ', no reinstatement listed' + as };
+    if (c.result === 'not_found') return { level: 'bad', short: 'not found', text: 'IRS: EIN not on the exempt-organization, Pub 78 or revocation lists' + as + '. Could be a typo, a church under its denomination, or not a 501(c)(3)' };
+    if (c.result === 'active_other') return { level: 'bad', short: 'not 501(c)(3)', text: 'IRS: tax-exempt, but not under 501(c)(3)' + as };
+    if (c.result === 'pub78_only') return { level: 'warn', short: 'Pub 78 only', text: 'IRS: listed in Publication 78 but not on the exempt-organization master list' + as };
+    var where = [c.irs_city, c.irs_state].filter(Boolean).join(', ');
+    var since = fmtRuling(c.ruling);
+    var base = 'IRS: active 501(c)(3)' + (since ? ' since ' + since : '') + (where ? ', ' + where : '');
+    if (c.name_match === 'different') return { level: 'warn', short: 'other name', text: base + ', but registered as "' + (c.irs_name || '?') + '". Check for a fiscal sponsor or trading name' + as };
+    if (c.name_match === 'partial') return { level: 'warn', short: 'name differs', text: base + ', registered as "' + (c.irs_name || '?') + '"' + as };
+    return { level: 'ok', short: 'active', text: base + ', name matches' + as };
+  }
+  function irsBadge(r) {
+    var k = irsCheck(r);
+    return '<span class="badge badge--irs-' + k.level + '" title="' + escHtml(k.text) + '">' + escHtml(k.short) + '</span>';
+  }
+
   // The pool ranked by pre-score, best first. Unscored applications go last.
   // Ties: community impact (the heaviest criterion), then earliest submission.
   function rankedPool() {
@@ -1907,7 +1938,8 @@
 
     var scored = pool.filter(function (r) { return r.prescore_total != null; });
     var unscored = pool.filter(function (r) { return !r.prescore_ai; });
-    var counts = { all: pool.length, top: Math.min(FINAL_POOL_TARGET, scored.length), verified: 0, unverified: 0, issue: 0, unscored: pool.length - scored.length };
+    var counts = { all: pool.length, top: Math.min(FINAL_POOL_TARGET, scored.length), verified: 0, unverified: 0, issue: 0, unscored: pool.length - scored.length,
+      irs: pool.filter(function (r) { var l = irsCheck(r).level; return l === 'bad' || l === 'warn'; }).length };
     pool.forEach(function (r) {
       var v = verifyState(r);
       if (v === 'verified') counts.verified++;
@@ -1943,6 +1975,7 @@
       if (f === 'issue') return verifyState(r) === 'issue';
       if (f === 'unverified') return verifyState(r) !== 'verified' && verifyState(r) !== 'issue';
       if (f === 'unscored') return r.prescore_total == null;
+      if (f === 'irs') { var lv = irsCheck(r).level; return lv === 'bad' || lv === 'warn'; }
       return true;
     });
     var limit = prescreenState.show === 'all' ? view.length : parseInt(prescreenState.show, 10) || 50;
@@ -1971,18 +2004,19 @@
           (src ? ' <span class="prescreen-src prescreen-src--' + src + '">' + (src === 'staff' ? 'Staff' : 'AI') + '</span>' : ''),
         '</td>',
         cells,
+        '<td>', irsBadge(r), '</td>',
         '<td>', verifyBadge(r), '</td>',
         '<td>', statusBadge(r.status), '</td>',
         '<td class="prescreen-open">›</td>',
         '</tr>',
       ].join('');
       if (showCut && rank === FINAL_POOL_TARGET) {
-        rowHtml += '<tr class="prescreen-cut"><td colspan="' + (8 + SCORE_DIMS.length) + '">Top ' + FINAL_POOL_TARGET + ' cut line</td></tr>';
+        rowHtml += '<tr class="prescreen-cut"><td colspan="' + (9 + SCORE_DIMS.length) + '">Top ' + FINAL_POOL_TARGET + ' cut line</td></tr>';
       }
       return rowHtml;
     }).join('');
     if (view.length > shown.length) {
-      prescreenTbody.innerHTML += '<tr class="prescreen-more"><td colspan="' + (8 + SCORE_DIMS.length) + '">Showing ' +
+      prescreenTbody.innerHTML += '<tr class="prescreen-more"><td colspan="' + (9 + SCORE_DIMS.length) + '">Showing ' +
         shown.length + ' of ' + view.length + '. Use "Show" above to see more.</td></tr>';
     }
     updatePrescreenBulk();
@@ -2199,6 +2233,8 @@
     var ein = einDigits(r);
     var einOk = ein.length === 9 && !/^(\d)\1{8}$/.test(ein) && ein !== '123456789';
     out.push([einOk, einOk ? 'EIN has the right format (' + ein.slice(0, 2) + '-' + ein.slice(2) + ')' : (ein ? 'EIN does not look valid: ' + r.org_ein : 'No EIN provided')]);
+    var irs = irsCheck(r);
+    out.push([irs.level === 'ok', irs.text, irs.level === 'warn' || irs.level === 'none' ? 'is-note' : null]);
     var no = ['elig_age', 'elig_audience', 'elig_phase', 'elig_scope', 'elig_coi', 'elig_nonprofit'].filter(function (k) {
       return String(r[k] || '').toLowerCase() !== 'yes';
     });
@@ -2277,7 +2313,7 @@
         '</div>',
         '<ul class="prescreen-auto">',
           autoChecks(r).map(function (c) {
-            return '<li class="' + (c[0] ? 'is-ok' : 'is-warn') + '">' + escHtml(c[1]) + '</li>';
+            return '<li class="' + (c[2] || (c[0] ? 'is-ok' : 'is-warn')) + '">' + escHtml(c[1]) + '</li>';
           }).join(''),
         '</ul>',
         '<p class="prescreen-card__links">', links.join(' · '), '</p>',

@@ -30,7 +30,7 @@ function OptanonWrapper() { }
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="/styles.css?v=15" />
-<link rel="stylesheet" href="/admin/styles.css?v=14" />
+<link rel="stylesheet" href="/admin/styles.css?v=15" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
 <body class="admin-body">
@@ -212,6 +212,7 @@ function OptanonWrapper() { }
           <button type="button" class="filter-pill" data-prescreen-filter="verified">Verified <span data-prescreen-count="verified">0</span></button>
           <button type="button" class="filter-pill" data-prescreen-filter="unverified">Not verified <span data-prescreen-count="unverified">0</span></button>
           <button type="button" class="filter-pill" data-prescreen-filter="issue">Issues <span data-prescreen-count="issue">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="irs">IRS problems <span data-prescreen-count="irs">0</span></button>
           <button type="button" class="filter-pill" data-prescreen-filter="unscored">Not scored <span data-prescreen-count="unscored">0</span></button>
         </div>
         <div class="assign__actions">
@@ -253,6 +254,7 @@ function OptanonWrapper() { }
               <th title="Innovation, 20%">Innov.</th>
               <th title="Sustainability, 20%">Sust.</th>
               <th title="Founder and team, 15%">Team</th>
+              <th title="EIN checked against the IRS exempt-organization and revocation lists">IRS</th>
               <th>Verification</th>
               <th>Status</th>
               <th aria-label="Open"></th>
@@ -699,7 +701,7 @@ function OptanonWrapper() { }
   </div>
 </div>
 
-<script src="/admin/pdf.js?v=2" defer></script>
-<script src="/admin/script.js?v=20" defer></script>
+<script src="/admin/pdf.js?v=3" defer></script>
+<script src="/admin/script.js?v=21" defer></script>
 </body>
 </html>

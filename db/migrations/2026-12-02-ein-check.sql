@@ -1,0 +1,22 @@
+-- ============================================================================
+-- Migration 2026-12-02 (b): IRS check of each application's EIN.
+-- ----------------------------------------------------------------------------
+-- applications.ein_check holds the result of matching org_ein against the
+-- IRS's public bulk files: the Exempt Organizations Business Master File
+-- (irs.gov/pub/irs-soi/eo1..eo4.csv), the automatic-revocation list and
+-- Publication 78 (apps.irs.gov/pub/epostcard/data-download-*.zip).
+--
+--   { result:     'active_501c3' | 'active_other' | 'revoked' | 'pub78_only'
+--                 | 'not_found' | 'invalid',
+--     name_match: 'match' | 'partial' | 'different'   (application vs IRS name)
+--     irs_name, irs_city, irs_state, ruling (YYYYMM), revoked_on, group,
+--     pub78: bool, ein: the digits that were checked, checked_at }
+--
+-- The match is run offline against downloaded files and loaded with SQL; there
+-- is no function that writes this column. First loaded 2026-12-02 for all 586
+-- applications. It is federal tax-exempt status only, not state good standing.
+-- Shown in the admin Pre-screening panel; like the other pre-screening columns
+-- it is NOT in the judges' column grant.
+-- Safe to re-run.
+-- ============================================================================
+ALTER TABLE public.applications ADD COLUMN IF NOT EXISTS ein_check jsonb;

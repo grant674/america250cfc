@@ -1775,3 +1775,11 @@ button.assign-score--submitted:hover, button.assign-score--draft:hover, button.a
   border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--c-black);
 }
 .remove-judge__check em { font-style: normal; color: var(--fg-65); }
+
+/* IRS check of the EIN */
+.badge--irs-ok   { background: var(--c-ok-bg); color: var(--c-ok); }
+.badge--irs-warn { background: var(--c-yellow); color: var(--c-black); }
+.badge--irs-bad  { background: var(--c-red); color: var(--c-white); }
+.badge--irs-none { background: var(--c-gray); color: var(--fg-65); border-color: var(--line-strong); }
+.prescreen-auto li.is-note::before { content: "!"; color: #8a6d1a; left: 4px; }
+.prescreen-auto li.is-note { color: #6b5412; }

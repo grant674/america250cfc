@@ -38,6 +38,8 @@
     rejected: 'Rejected', approved: 'Approved', in_judging: 'In judging', finalist: 'Finalist', winner: 'Winner', archived: 'Archived' };
   var VERIFY_WORD = { unverified: 'Not verified', in_progress: 'In progress', verified: 'Verified', issue: 'Issue found' };
   var CHECK_WORD = { ok: 'Confirmed', issue: 'Issue' };
+  var IRS_WORD = { active_501c3: 'Active 501(c)(3)', active_other: 'Tax-exempt, not 501(c)(3)', revoked: 'REVOKED',
+    pub78_only: 'In Publication 78 only', not_found: 'Not found on the IRS lists', invalid: 'Invalid EIN' };
 
   var libPromise = null;
   function loadLib() {
@@ -352,6 +354,16 @@
           bullets('Concerns', pa && pa.concerns);
           bullets('Claims to check', pa && pa.verify);
           if (ps && ps.note) row('Staff note', ps.note);
+        }
+
+        var ec = a.ein_check;
+        if (ec && ec.result) {
+          section('Internal review - IRS check of the EIN');
+          row('IRS result', (IRS_WORD[ec.result] || ec.result) + (ec.checked_at ? ' (IRS lists as of ' + ec.checked_at + ')' : ''));
+          if (ec.irs_name) row('IRS name', ec.irs_name + (ec.name_match && ec.name_match !== 'match' ? '  (' + (ec.name_match === 'different' ? 'different from' : 'close to') + ' the name on the application)' : ''));
+          if (ec.irs_city || ec.irs_state) row('IRS location', [ec.irs_city, ec.irs_state].filter(Boolean).join(', '));
+          if (ec.ruling) row('Ruling date', String(ec.ruling).slice(4) + '/' + String(ec.ruling).slice(0, 4));
+          if (ec.revoked_on) row(ec.result === 'revoked' ? 'Revoked on' : 'Earlier revocation', ec.revoked_on);
         }
 
         var ver = a.verification;
