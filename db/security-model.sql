@@ -250,3 +250,15 @@ CREATE POLICY "upload_attachments_for_real_apps" ON storage.objects FOR INSERT T
 -- ALTER TABLE public.applications ADD COLUMN IF NOT EXISTS elig_nonprofit text;
 -- ALTER TABLE public.applications ADD COLUMN IF NOT EXISTS org_ein text;
 -- ALTER TABLE public.applications DROP COLUMN IF EXISTS org_has_entity;
+
+-- ---------------------------------------------------------------------------
+-- Migration 2026-12-02: pre-screening. Adds prescore_ai, prescore_admin,
+-- prescore_total, prescore_at, verification, verification_status and
+-- verified_at to applications (AI pre-score, staff override and verification
+-- checklist, used to narrow the pool to the finalists). Written only by the
+-- service-role `admin-prescore` / `admin-prescreen` functions. These columns
+-- are deliberately NOT in the judges' column GRANT above: keep it that way.
+-- Full script: db/migrations/2026-12-02-prescreening.sql
+-- ---------------------------------------------------------------------------
+-- Migration 2026-12-02 (b): applications.ein_check (IRS check of org_ein).
+-- Same rule: not in the judges' grant. db/migrations/2026-12-02-ein-check.sql
