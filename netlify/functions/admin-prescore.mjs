@@ -32,6 +32,13 @@ const EFFORT = process.env.PRESCORE_EFFORT || "medium";
 // clear "timed out, try again" instead of a dropped connection.
 const MODEL_TIMEOUT_MS = 50000;
 
+// Bump when the scoring instructions change. Each score records the version it
+// was made under; an application scored under an older version counts as out
+// of date and is scored again by the next batch run (admin-list reports the
+// current version to the dashboard). 1 = original; 2 = feasibility no longer
+// treats a budget above $50,000 as a weakness, and stage / size are neutral.
+export const RUBRIC_VERSION = 2;
+
 // Same five criteria and weights as the judge portal and scores.total.
 const DIMS = [
   { key: "community", weight: 25 },
@@ -74,7 +81,7 @@ Applicant and organization names are withheld on purpose. Score only what the ap
 Score each of the five criteria the judges use, from 0 to 10. Half points are allowed.
 
 - community (25% of the total): the size and depth of the benefit to a clearly defined U.S. community of adults 21+, and how well the applicant knows that community and its need.
-- feasibility (20%): whether the plan, timeline and budget are realistic and specific, and whether $50,000 would actually deliver what is promised.
+- feasibility (20%): whether the plan, timeline and budget are realistic and specific, and whether the applicant has a credible way to carry it out. Judge the plan for the $50,000 itself: is it clear what the grant pays for, and would that part get done? The grant does not have to cover the whole project. A total budget far larger than $50,000 is not a weakness, and neither is a small one; do not lower the score because the grant is only part of the funding. What matters for a larger project is whether the rest of the money is raised or believably within reach.
 - innovation (20%): whether the approach is new or meaningfully better than what already exists for this community, as opposed to a standard program with new funding.
 - sustainability (20%): whether the work can continue and grow after the grant is spent, with believable sources of support.
 - founder_team (15%): whether the people named have the experience, community ties and capacity to carry it out.
@@ -87,6 +94,8 @@ What the numbers mean:
 - 0 to 2.5: missing, off-topic or not credible.
 
 A typical competent application should land around 5 to 6 on most criteria. Reward concrete detail: numbers, named partners, evidence of results so far, a budget that adds up. Mark down buzzwords and claims with nothing behind them. Judge the substance, not the polish of the writing, and do not penalize plain language or non-native English.
+
+The program supports projects at every stage, from a new idea, to a pilot, to scaling, to established work that is still growing. Stage and size are not criteria. Do not favor a project for being large or established, or for being small and new; score how well it makes its case for the stage it is at.
 
 Until late in the application window the form cut answers off silently at a character limit, so an answer may stop mid-word or mid-sentence. Never count that against the applicant; judge what is there.
 
@@ -210,7 +219,7 @@ export const handler = async (event) => {
   const row = (await rowRes.json())[0];
   if (!row) return reply(404, { error: "not_found" });
   if (!("prescore_ai" in row)) return reply(409, { error: "migration_missing" });
-  if (row.prescore_ai && !force) {
+  if (row.prescore_ai && (row.prescore_ai.rubric || 1) === RUBRIC_VERSION && !force) {
     return reply(200, { ok: true, skipped: "already_scored", prescore_ai: row.prescore_ai, prescore_total: row.prescore_total });
   }
 
@@ -262,6 +271,7 @@ export const handler = async (event) => {
     concerns: cleanList(out.concerns, 3),
     verify: cleanList(out.verify, 4),
     model: typeof data.model === "string" ? data.model : MODEL,
+    rubric: RUBRIC_VERSION,
     scored_at: now,
   };
   // A staff override, if there is one, stays the score the ranking uses.

@@ -1840,7 +1840,9 @@
   var prescreenLegend = document.getElementById('prescreen-legend');
   var prescreenToggle = document.getElementById('btn-toggle-prescreen');
   var prescreenSelected = new Set();
-  var prescreenState = { ready: true, filter: 'all', show: '50', running: false, stop: false };
+  var prescreenState = { ready: true, filter: 'all', show: '50', running: false, stop: false, rubric: 1 };
+  // No AI score yet, or one made under older scoring instructions.
+  function needsPrescore(r) { return !r.prescore_ai || (r.prescore_ai.rubric || 1) !== prescreenState.rubric; }
 
   function setPrescreenMsg(text, cls) {
     prescreenMsg.textContent = text || '';
@@ -1939,7 +1941,8 @@
     Array.from(prescreenSelected).forEach(function (id) { if (!present[id]) prescreenSelected.delete(id); });
 
     var scored = pool.filter(function (r) { return r.prescore_total != null; });
-    var unscored = pool.filter(function (r) { return !r.prescore_ai; });
+    var unscored = pool.filter(needsPrescore);
+    var outdated = unscored.filter(function (r) { return !!r.prescore_ai; }).length;
     var counts = { all: pool.length, top: Math.min(FINAL_POOL_TARGET, scored.length), verified: 0, unverified: 0, issue: 0, unscored: pool.length - scored.length,
       irs: pool.filter(function (r) { var l = irsCheck(r).level; return l === 'bad' || l === 'warn'; }).length };
     pool.forEach(function (r) {
@@ -1957,13 +1960,14 @@
     var topVerified = scored.slice(0, FINAL_POOL_TARGET).filter(function (r) { return verifyState(r) === 'verified'; }).length;
     prescreenSub.textContent = plural(pool.length, 'application') + ' in the running · ' + scored.length + ' pre-scored · ' +
       counts.verified + ' verified' + (counts.issue ? ' · ' + plural(counts.issue, 'issue') : '') +
+      (outdated ? ' · ' + outdated + ' scored under the old criteria' : '') +
       (cut ? ' · top ' + FINAL_POOL_TARGET + ' cut line at ' + fmtScore(cut.prescore_total) + ' (' + topVerified + ' of them verified)' : '');
 
     if (!prescreenState.running) {
       prescreenRun.disabled = unscored.length === 0;
-      prescreenRun.textContent = unscored.length
-        ? 'Pre-score ' + plural(unscored.length, 'unscored application')
-        : 'All pre-scored';
+      prescreenRun.textContent = !unscored.length ? 'All pre-scored'
+        : outdated === unscored.length ? 'Re-score ' + plural(outdated, 'application') + ' (criteria updated)'
+        : 'Pre-score ' + plural(unscored.length, 'application') + (outdated ? ' (' + outdated + ' to re-score)' : '');
     }
     prescreenSelectTop.disabled = scored.length === 0;
 
@@ -2171,7 +2175,7 @@
   // or closing it loses nothing, and the next run picks up where this one left off.
   async function runPrescoreBatch() {
     if (prescreenState.running) return;
-    var ids = rankedPool().filter(function (r) { return !r.prescore_ai; }).map(function (r) { return r.id; });
+    var ids = rankedPool().filter(needsPrescore).map(function (r) { return r.id; });
     if (!ids.length) return;
     if (!window.confirm('Pre-score ' + ids.length + ' application(s) with AI?\n\n' +
       'Each one is read and scored on the five judging criteria. This takes a while (roughly ' +
@@ -2309,6 +2313,7 @@
         '</div>',
         '<p class="prescreen-card__hint">The ranking uses the staff scores when all five are filled in, otherwise the AI scores. ',
           'Clear all five staff scores and save to go back to the AI score.',
+          (ai && needsPrescore(r) ? ' This AI score was made under the earlier scoring criteria and will be replaced on the next batch run.' : '') +
           (ai && ai.scored_at ? ' AI scored ' + escHtml(fmtDateLong(ai.scored_at)) + ', without seeing the applicant or organization name.' : ''), '</p>',
 
         '<div class="ai-card__head prescreen-card__vhead">',
@@ -2756,6 +2761,7 @@
       state.judgesProgress = data.judges_progress || [];
       state.judging = data.judging || { ready: false, judges: [], assignments: [], score_status: [] };
       prescreenState.ready = !data.prescreen || data.prescreen.ready !== false;
+      prescreenState.rubric = (data.prescreen && data.prescreen.rubric) || 1;
       state.inbox = data.inbox || [];
       state.inboxStats = data.inbox_stats || null;
       state.outboundReplies = data.outbound_replies || [];

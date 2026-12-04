@@ -366,7 +366,9 @@ export const handler = async (event) => {
       stats,
       judges_progress: judgesProgress,
       judging,
-      prescreen: { ready: prescreenReady },
+      // rubric: current version of the AI scoring instructions; keep in step
+      // with RUBRIC_VERSION in admin-prescore.mjs.
+      prescreen: { ready: prescreenReady, rubric: 2 },
       inbox: inboxRows,
       inbox_stats: inboxStats,
       outbound_replies: outboundRows,
