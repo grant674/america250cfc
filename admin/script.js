@@ -2748,7 +2748,10 @@
     state.fetchInFlight = true;
     setStatusPill('loading');
     try {
-      var res = await fetch(LIST_ENDPOINT, { credentials: 'include' });
+      // The full list is too large for one Netlify function response, so it
+      // is requested gzipped (?gz=1) and unpacked here. See admin-list.mjs.
+      var canUnpack = typeof DecompressionStream === 'function';
+      var res = await fetch(LIST_ENDPOINT + (canUnpack ? '?gz=1' : ''), { credentials: 'include' });
       if (res.status === 401) {
         // Session expired — redirect to admin gate.
         window.location.href = '/admin/';
@@ -2756,6 +2759,12 @@
       }
       if (!res.ok) throw new Error('Fetch failed: ' + res.status);
       var data = await res.json();
+      if (data && typeof data.gz === 'string') {
+        var bin = atob(data.gz);
+        var bytes = new Uint8Array(bin.length);
+        for (var bi = 0; bi < bin.length; bi++) bytes[bi] = bin.charCodeAt(bi);
+        data = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+      }
       state.rows = data.rows || [];
       state.stats = data.stats || null;
       state.judgesProgress = data.judges_progress || [];

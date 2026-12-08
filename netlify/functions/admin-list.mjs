@@ -376,17 +376,13 @@ export const handler = async (event) => {
 
   // Netlify drops any function response over 6 MB and answers 502 itself,
   // which the dashboard shows as "Connection error". The full list passed
-  // that size once pre-scores were stored on every application, so send it
-  // gzipped: the text compresses to a fraction of its size. (base64 is how a
-  // function returns binary; the browser sees an ordinary gzip response.)
-  const acceptEncoding = event.headers["accept-encoding"] || event.headers["Accept-Encoding"] || "";
-  if (/\bgzip\b/i.test(acceptEncoding)) {
-    return {
-      statusCode: 200,
-      headers: { ...noStoreHeaders(), "Content-Encoding": "gzip", "Vary": "Cookie, Accept-Encoding" },
-      body: gzipSync(body).toString("base64"),
-      isBase64Encoded: true,
-    };
-  }
-  return { statusCode: 200, headers: noStoreHeaders(), body };
+  // that size once pre-scores were stored on every application. When the
+  // dashboard asks with ?gz=1, send the JSON gzipped and base64-encoded
+  // inside a small wrapper ({ gz: "..." }) that admin/script.js unpacks.
+  // (Done in the payload rather than with Content-Encoding because the
+  // function does not reliably see the browser's Accept-Encoding header.)
+  const wantsPacked = (event.queryStringParameters || {}).gz === "1";
+  const out = wantsPacked ? JSON.stringify({ gz: gzipSync(body).toString("base64") }) : body;
+  console.log(`admin-list: ${rows.length} applications, ${Buffer.byteLength(body)} bytes of JSON, ${Buffer.byteLength(out)} bytes sent (${wantsPacked ? "packed" : "plain"})`);
+  return { statusCode: 200, headers: noStoreHeaders(), body: out };
 };
