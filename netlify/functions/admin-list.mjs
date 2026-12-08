@@ -8,6 +8,7 @@
 // ============================================================
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { gzipSync } from "node:zlib";
 
 function constantTimeEq(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -118,10 +119,17 @@ export const handler = async (event) => {
     "legal_terms", "legal_attribution",
     "status", "ai_screening_result", "ai_screening_reasons", "ai_screening_at",
     "submission_source", "user_agent", "judge_notes",
-  ].join(",");
+  ];
+  // Pre-screening columns (migration 2026-12-02). Requested separately so the
+  // dashboard still loads, without them, if the migration isn't applied yet.
+  const PRESCREEN_FIELDS = [
+    "prescore_ai", "prescore_admin", "prescore_total", "prescore_at",
+    "verification", "verification_status", "verified_at", "ein_check",
+  ];
+  let prescreenReady = true;
 
   const url = new URL(`${SUPABASE_URL}/rest/v1/applications`);
-  url.searchParams.set("select", fields);
+  url.searchParams.set("select", fields.concat(PRESCREEN_FIELDS).join(","));
   // id is a tiebreaker so paging stays stable when created_at values collide.
   url.searchParams.set("order", "created_at.desc,id.desc");
 
@@ -143,6 +151,15 @@ export const handler = async (event) => {
 
     if (!res.ok) {
       const errText = await res.text();
+      // 42703 = undefined column: the pre-screening migration isn't applied.
+      // Start over without those columns instead of failing the dashboard.
+      if (prescreenReady && /42703|does not exist/.test(errText)) {
+        prescreenReady = false;
+        url.searchParams.set("select", fields.join(","));
+        rows.length = 0;
+        page = -1;
+        continue;
+      }
       console.error("Supabase fetch failed:", res.status, errText);
       return { statusCode: 502, headers: noStoreHeaders(), body: JSON.stringify({ error: "fetch failed", detail: errText }) };
     }
@@ -342,19 +359,34 @@ export const handler = async (event) => {
     inboxStats.by_status[m.status]   = (inboxStats.by_status[m.status]   || 0) + 1;
   }
 
-  return {
-    statusCode: 200,
-    headers: noStoreHeaders(),
-    body: JSON.stringify({
+  const body = JSON.stringify({
       rows,
       stats,
       judges_progress: judgesProgress,
       judging,
+      // rubric: current version of the AI scoring instructions; keep in step
+      // with RUBRIC_VERSION in admin-prescore.mjs.
+      prescreen: { ready: prescreenReady, rubric: 2 },
       inbox: inboxRows,
       inbox_stats: inboxStats,
       outbound_replies: outboundRows,
       audit: auditRows,
       fetched_at: new Date().toISOString(),
-    }),
-  };
+  });
+
+  // Netlify drops any function response over 6 MB and answers 502 itself,
+  // which the dashboard shows as "Connection error". The full list passed
+  // that size once pre-scores were stored on every application, so send it
+  // gzipped: the text compresses to a fraction of its size. (base64 is how a
+  // function returns binary; the browser sees an ordinary gzip response.)
+  const acceptEncoding = event.headers["accept-encoding"] || event.headers["Accept-Encoding"] || "";
+  if (/\bgzip\b/i.test(acceptEncoding)) {
+    return {
+      statusCode: 200,
+      headers: { ...noStoreHeaders(), "Content-Encoding": "gzip", "Vary": "Cookie, Accept-Encoding" },
+      body: gzipSync(body).toString("base64"),
+      isBase64Encoded: true,
+    };
+  }
+  return { statusCode: 200, headers: noStoreHeaders(), body };
 };

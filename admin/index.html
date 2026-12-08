@@ -29,8 +29,8 @@ function OptanonWrapper() { }
 <meta name="twitter:image" content="https://america250cfc.org/assets/og-image.jpg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="/styles.css?v=15" />
-<link rel="stylesheet" href="/admin/styles.css?v=12" />
+<link rel="stylesheet" href="/styles.css?v=16" />
+<link rel="stylesheet" href="/admin/styles.css?v=16" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
 <body class="admin-body">
@@ -138,6 +138,31 @@ function OptanonWrapper() { }
   </div>
 </div>
 
+<!-- ============== EXPORT APPLICATIONS AS PDF ============== -->
+<div class="invite-modal" id="pdf-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
+  <div class="invite-modal__scrim" data-pdf-close></div>
+  <div class="invite-modal__panel" role="document">
+    <button class="invite-modal__close" type="button" data-pdf-close aria-label="Close">×</button>
+    <span class="rule-bar" aria-hidden="true"></span>
+    <h2 id="pdf-modal-title" class="invite-modal__title">Export as PDF</h2>
+    <p class="invite-modal__sub" id="pdf-modal-sub">—</p>
+    <label class="remove-judge__check">
+      <input type="checkbox" id="pdf-opt-identity" checked />
+      <span>Include applicant and organization details <em>(name, email, organization, website, EIN). Untick for a blind copy.</em></span>
+    </label>
+    <label class="remove-judge__check">
+      <input type="checkbox" id="pdf-opt-review" checked />
+      <span>Include internal review <em>(status, AI screening, pre-score, verification, judges' scores). Untick for the application only.</em></span>
+    </label>
+    <p class="score-edit__note">One file, each application starting on a new page. The file is made in your browser; nothing is sent anywhere.</p>
+    <div class="invite-form__row">
+      <button type="button" class="invite-submit" id="pdf-go">Download PDF</button>
+      <button type="button" class="admin-judging__toggle" data-pdf-close>Cancel</button>
+      <span class="invite-msg" id="pdf-msg" aria-live="polite"></span>
+    </div>
+  </div>
+</div>
+
 <main id="main">
 
 <section class="container admin-stats" aria-label="Applications at a glance">
@@ -164,6 +189,86 @@ function OptanonWrapper() { }
     <div class="stat-card stat-card--neutral">
       <div class="stat-card__label">Awaiting AI</div>
       <div class="stat-card__num" data-stat="pending">0</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============== PRE-SCREENING: AI pre-score + staff verification ============== -->
+<section class="container admin-judging prescreen" id="admin-prescreen" aria-label="Pre-screening">
+  <div class="admin-judging__head">
+    <div>
+      <h2 class="admin-judging__h">Pre-screening</h2>
+      <p class="admin-judging__sub" id="prescreen-sub">—</p>
+    </div>
+    <button type="button" class="admin-judging__toggle" id="btn-toggle-prescreen" aria-expanded="true" aria-controls="prescreen-body">Hide</button>
+  </div>
+  <div id="prescreen-body">
+    <div class="assign">
+      <p class="assign__note" id="prescreen-note" hidden></p>
+      <div class="prescreen__tools" id="prescreen-tools">
+        <div class="filter-pills" id="prescreen-pills">
+          <button type="button" class="filter-pill is-active" data-prescreen-filter="all">Ranked <span data-prescreen-count="all">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="top">Top 25 <span data-prescreen-count="top">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="verified">Verified <span data-prescreen-count="verified">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="unverified">Not verified <span data-prescreen-count="unverified">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="issue">Issues <span data-prescreen-count="issue">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="irs">IRS problems <span data-prescreen-count="irs">0</span></button>
+          <button type="button" class="filter-pill" data-prescreen-filter="unscored">Not scored <span data-prescreen-count="unscored">0</span></button>
+        </div>
+        <div class="assign__actions">
+          <label class="pager__size">
+            Show
+            <select id="prescreen-show">
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <button type="button" class="admin-judging__toggle" id="prescreen-select-top">Select top 25</button>
+          <button type="button" class="admin-judging__toggle" id="prescreen-stop" hidden>Stop</button>
+          <button type="button" class="assign__save" id="prescreen-run" disabled>Pre-score applications</button>
+        </div>
+      </div>
+      <p class="assign__msg" id="prescreen-msg" aria-live="polite"></p>
+      <div class="bulk-bar prescreen__bulk" id="prescreen-bulk" hidden>
+        <span class="bulk-bar__count" id="prescreen-bulk-count">0 selected</span>
+        <div class="bulk-bar__actions">
+          <button type="button" class="btn-mini btn-mini--ok" data-prescreen-status="approved">Approve (shortlist)</button>
+          <button type="button" class="btn-mini btn-mini--blue" data-prescreen-status="in_judging">Send to judging</button>
+          <button type="button" class="btn-mini" id="prescreen-bulk-pdf">Export PDF</button>
+          <button type="button" class="btn-mini" id="prescreen-bulk-clear">Clear</button>
+        </div>
+        <span class="rescreen-msg" id="prescreen-bulk-msg" aria-live="polite"></span>
+      </div>
+      <p class="assign__note" id="prescreen-empty" hidden>No applications match this view.</p>
+      <div class="assign__scroll" id="prescreen-scroll" hidden>
+        <table class="prescreen-table">
+          <thead>
+            <tr>
+              <th class="col-check" aria-label="Select"></th>
+              <th>#</th>
+              <th class="prescreen-app">Project</th>
+              <th>Pre-score</th>
+              <th title="Community impact, 25%">Comm.</th>
+              <th title="Feasibility, 20%">Feas.</th>
+              <th title="Innovation, 20%">Innov.</th>
+              <th title="Sustainability, 20%">Sust.</th>
+              <th title="Founder and team, 15%">Team</th>
+              <th title="EIN checked against the IRS exempt-organization and revocation lists">IRS</th>
+              <th>Verification</th>
+              <th>Status</th>
+              <th aria-label="Open"></th>
+            </tr>
+          </thead>
+          <tbody id="prescreen-tbody"></tbody>
+        </table>
+      </div>
+      <p class="assign__legend" id="prescreen-legend" hidden>
+        Ranks every application still in the running (not rejected or archived) by pre-score, out of 100, on the judges' five criteria.
+        <span class="prescreen-src prescreen-src--ai">AI</span> is Claude's suggested score, made without the applicant or organization name;
+        <span class="prescreen-src prescreen-src--staff">Staff</span> means your own scores replaced it.
+        Click a row to see the reasoning, enter staff scores and fill in the verification checklist. Judges never see any of this.
+      </p>
     </div>
   </div>
 </section>
@@ -307,6 +412,7 @@ function OptanonWrapper() { }
       <button type="button" class="btn-mini btn-mini--bad" data-bulk-status="rejected">Reject</button>
       <button type="button" class="btn-mini btn-mini--neutral" data-bulk-status="archived">Archive</button>
       <button type="button" class="btn-mini btn-mini--blue" id="bulk-rescreen">Re-run AI screening</button>
+      <button type="button" class="btn-mini" id="bulk-pdf">Export PDF</button>
       <button type="button" class="btn-mini btn-mini--bad" id="bulk-delete">Delete permanently</button>
       <button type="button" class="btn-mini" id="bulk-clear">Clear</button>
     </div>
@@ -448,6 +554,10 @@ function OptanonWrapper() { }
       <div class="drawer__actions">
         <button type="button" class="btn-mini btn-mini--blue" id="btn-rescreen">Re-run AI screening</button>
         <span id="rescreen-msg" class="rescreen-msg" aria-live="polite"></span>
+      </div>
+      <span class="drawer__foot-label" style="margin-top:14px;">Export</span>
+      <div class="drawer__actions">
+        <button type="button" class="btn-mini btn-mini--blue" id="btn-pdf-application">Download as PDF</button>
       </div>
       <span class="drawer__foot-label" style="margin-top:14px;">Confirmation email</span>
       <div class="drawer__actions">
@@ -591,6 +701,7 @@ function OptanonWrapper() { }
   </div>
 </div>
 
-<script src="/admin/script.js?v=18" defer></script>
+<script src="/admin/pdf.js?v=4" defer></script>
+<script src="/admin/script.js?v=23" defer></script>
 </body>
 </html>
