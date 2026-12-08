@@ -8,6 +8,7 @@
 // ============================================================
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { gzipSync } from "node:zlib";
 
 function constantTimeEq(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -358,10 +359,7 @@ export const handler = async (event) => {
     inboxStats.by_status[m.status]   = (inboxStats.by_status[m.status]   || 0) + 1;
   }
 
-  return {
-    statusCode: 200,
-    headers: noStoreHeaders(),
-    body: JSON.stringify({
+  const body = JSON.stringify({
       rows,
       stats,
       judges_progress: judgesProgress,
@@ -374,6 +372,21 @@ export const handler = async (event) => {
       outbound_replies: outboundRows,
       audit: auditRows,
       fetched_at: new Date().toISOString(),
-    }),
-  };
+  });
+
+  // Netlify drops any function response over 6 MB and answers 502 itself,
+  // which the dashboard shows as "Connection error". The full list passed
+  // that size once pre-scores were stored on every application, so send it
+  // gzipped: the text compresses to a fraction of its size. (base64 is how a
+  // function returns binary; the browser sees an ordinary gzip response.)
+  const acceptEncoding = event.headers["accept-encoding"] || event.headers["Accept-Encoding"] || "";
+  if (/\bgzip\b/i.test(acceptEncoding)) {
+    return {
+      statusCode: 200,
+      headers: { ...noStoreHeaders(), "Content-Encoding": "gzip", "Vary": "Cookie, Accept-Encoding" },
+      body: gzipSync(body).toString("base64"),
+      isBase64Encoded: true,
+    };
+  }
+  return { statusCode: 200, headers: noStoreHeaders(), body };
 };
