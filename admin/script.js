@@ -750,6 +750,8 @@
 
     // Render the body
     drawerBody.innerHTML = renderDrawerBody(row);
+    var moreActions = document.getElementById('drawer-more');
+    if (moreActions) moreActions.open = false;
 
     // Highlight current status in the override row
     drawerFoot.querySelectorAll('.btn-mini').forEach(function (b) {
@@ -793,6 +795,8 @@
       dispVal = url
         ? '<a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(value) + '</a>'
         : escHtml(value);
+    } else if (opts.mailto && value) {
+      dispVal = '<a href="mailto:' + escHtml(value) + '">' + escHtml(value) + '</a>';
     } else {
       dispVal = escHtml(dispVal);
     }
@@ -836,17 +840,23 @@
                '</div>';
     }
 
+    // Two blocks so a wide screen can show them side by side (see
+    // .drawer__side / .drawer__main in styles.css): the review tools, and the
+    // application itself. On a narrow screen they stack in this order.
     return [
+      '<div class="drawer__side">',
       aiCard,
       renderPrescreenCard(r),
       renderScoringSummary(r),
+      '</div>',
 
+      '<div class="drawer__main">',
       '<section class="drawer__section">',
         '<h3>Lead applicant</h3>',
         '<dl>',
           row('Name', r.lead_name),
           row('Role', r.lead_role),
-          row('Email', '<a href="mailto:' + escHtml(r.lead_email || '') + '">' + escHtml(r.lead_email || '—') + '</a>'),
+          row('Email', r.lead_email, { mailto: true }),
         '</dl>',
       '</section>',
 
@@ -926,6 +936,7 @@
           row('Attribution accepted', r.legal_attribution ? 'yes' : 'no'),
         '</dl>',
       '</section>',
+      '</div>',
     ].join('');
   }
 

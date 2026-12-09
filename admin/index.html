@@ -30,7 +30,7 @@ function OptanonWrapper() { }
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="/styles.css?v=16" />
-<link rel="stylesheet" href="/admin/styles.css?v=16" />
+<link rel="stylesheet" href="/admin/styles.css?v=17" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
 <body class="admin-body">
@@ -550,35 +550,40 @@ function OptanonWrapper() { }
         <button type="button" class="btn-mini btn-mini--gold"   data-set-status="winner">Mark winner</button>
         <button type="button" class="btn-mini btn-mini--neutral" data-set-status="archived">Archive</button>
       </div>
-      <span class="drawer__foot-label" style="margin-top:14px;">AI screening</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--blue" id="btn-rescreen">Re-run AI screening</button>
-        <span id="rescreen-msg" class="rescreen-msg" aria-live="polite"></span>
-      </div>
-      <span class="drawer__foot-label" style="margin-top:14px;">Export</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--blue" id="btn-pdf-application">Download as PDF</button>
-      </div>
-      <span class="drawer__foot-label" style="margin-top:14px;">Confirmation email</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--blue" id="btn-resend-confirmation">Resend confirmation email</button>
-        <span id="resend-confirmation-msg" class="rescreen-msg" aria-live="polite"></span>
-      </div>
-      <span class="drawer__foot-label" style="margin-top:14px;">Contact applicant</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--blue" id="btn-message-applicant">Message applicant</button>
-      </div>
-      <span class="drawer__foot-label" style="margin-top:14px;">Notify applicant</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--accent" id="btn-notify-finalist" data-kind="finalist">Email finalist notice</button>
-        <button type="button" class="btn-mini btn-mini--gold" id="btn-notify-winner" data-kind="winner">Email winner notice</button>
-        <span id="notify-msg" class="rescreen-msg" aria-live="polite"></span>
-      </div>
-      <span class="drawer__foot-label" style="margin-top:14px; border-top:1px solid var(--line); padding-top:14px;">Danger zone</span>
-      <div class="drawer__actions">
-        <button type="button" class="btn-mini btn-mini--bad" id="btn-delete-application">Delete this application permanently</button>
-        <span id="delete-application-msg" class="rescreen-msg" aria-live="polite"></span>
-      </div>
+      <details class="drawer__more" id="drawer-more">
+        <summary>More actions <span class="drawer__more-hint">re-screen, PDF, emails, delete</span></summary>
+        <div class="drawer__more-body">
+          <span class="drawer__foot-label" style="margin-top:14px;">AI screening</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--blue" id="btn-rescreen">Re-run AI screening</button>
+            <span id="rescreen-msg" class="rescreen-msg" aria-live="polite"></span>
+          </div>
+          <span class="drawer__foot-label" style="margin-top:14px;">Export</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--blue" id="btn-pdf-application">Download as PDF</button>
+          </div>
+          <span class="drawer__foot-label" style="margin-top:14px;">Confirmation email</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--blue" id="btn-resend-confirmation">Resend confirmation email</button>
+            <span id="resend-confirmation-msg" class="rescreen-msg" aria-live="polite"></span>
+          </div>
+          <span class="drawer__foot-label" style="margin-top:14px;">Contact applicant</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--blue" id="btn-message-applicant">Message applicant</button>
+          </div>
+          <span class="drawer__foot-label" style="margin-top:14px;">Notify applicant</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--accent" id="btn-notify-finalist" data-kind="finalist">Email finalist notice</button>
+            <button type="button" class="btn-mini btn-mini--gold" id="btn-notify-winner" data-kind="winner">Email winner notice</button>
+            <span id="notify-msg" class="rescreen-msg" aria-live="polite"></span>
+          </div>
+          <span class="drawer__foot-label" style="margin-top:14px; border-top:1px solid var(--line); padding-top:14px;">Danger zone</span>
+          <div class="drawer__actions">
+            <button type="button" class="btn-mini btn-mini--bad" id="btn-delete-application">Delete this application permanently</button>
+            <span id="delete-application-msg" class="rescreen-msg" aria-live="polite"></span>
+          </div>
+        </div>
+      </details>
     </footer>
   </div>
 </aside>
@@ -702,6 +707,6 @@ function OptanonWrapper() { }
 </div>
 
 <script src="/admin/pdf.js?v=4" defer></script>
-<script src="/admin/script.js?v=24" defer></script>
+<script src="/admin/script.js?v=25" defer></script>
 </body>
 </html>
