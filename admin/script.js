@@ -752,6 +752,7 @@
     drawerBody.innerHTML = renderDrawerBody(row);
     var moreActions = document.getElementById('drawer-more');
     if (moreActions) moreActions.open = false;
+    loadAttachments(row.id);
 
     // Highlight current status in the override row
     drawerFoot.querySelectorAll('.btn-mini').forEach(function (b) {
@@ -760,6 +761,46 @@
 
     drawer.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+  }
+  // Files the applicant uploaded with the application. Staff only: the links
+  // come from admin-attachments, are signed, and stop working after 15 minutes
+  // (re-open the application for fresh ones).
+  function fmtFileSize(n) {
+    n = Number(n);
+    if (!n || isNaN(n)) return '';
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+    return (Math.round(n / (1024 * 1024) * 10) / 10) + ' MB';
+  }
+  var ATTACH_KIND = { 'application/pdf': 'PDF', 'image/png': 'Image', 'image/jpeg': 'Image', 'video/mp4': 'Video' };
+  async function loadAttachments(id) {
+    var statusEl = document.getElementById('attach-status');
+    var listEl = document.getElementById('attach-list');
+    if (!statusEl || !listEl) return;
+    function current() { return state.activeRow && state.activeRow.id === id && document.getElementById('attach-status') === statusEl; }
+    try {
+      var res = await fetch('/.netlify/functions/admin-attachments?id=' + encodeURIComponent(id), { credentials: 'include' });
+      if (!current()) return;
+      if (res.status === 401) { window.location.href = '/admin/'; return; }
+      if (!res.ok) throw new Error('status ' + res.status);
+      var data = await res.json();
+      if (!current()) return;
+      var files = data.attachments || [];
+      if (!files.length) { statusEl.textContent = 'No attachments were uploaded with this application.'; return; }
+      statusEl.textContent = files.length + (files.length === 1 ? ' file' : ' files') +
+        '. Staff only; judges do not see attachments. Links work for 15 minutes.';
+      listEl.innerHTML = files.map(function (f) {
+        var meta = [ATTACH_KIND[f.mime_type] || 'File', fmtFileSize(f.size_bytes)].filter(Boolean).join(' · ');
+        var actions = !f.download_url
+          ? '<span class="attach__missing">File not found in storage</span>'
+          : (f.view_url ? '<a class="attach__btn" href="' + escHtml(f.view_url) + '" target="_blank" rel="noopener noreferrer">Open</a>' : '') +
+            '<a class="attach__btn" href="' + escHtml(f.download_url) + '" rel="noopener noreferrer">Download</a>';
+        return '<li class="attach__item"><span class="attach__name"><strong>' + escHtml(f.filename || 'untitled') + '</strong>' +
+          '<span class="attach__meta">' + escHtml(meta) + '</span></span><span class="attach__actions">' + actions + '</span></li>';
+      }).join('');
+    } catch (err) {
+      console.error('Attachments load failed:', err);
+      if (current()) statusEl.textContent = 'Could not load attachments. Close and re-open the application to try again.';
+    }
   }
   function closeDrawer() {
     drawer.setAttribute('aria-hidden', 'true');
@@ -910,6 +951,12 @@
           row('Sustainability (20%)',   r.impact_sustainability),
           row('Founder & team (15%)',   r.impact_founder_team),
         '</dl>',
+      '</section>',
+
+      '<section class="drawer__section" id="drawer-attachments">',
+        '<h3>Attachments</h3>',
+        '<p class="attach__note" id="attach-status">Loading…</p>',
+        '<ul class="attach__list" id="attach-list"></ul>',
       '</section>',
 
       '<section class="drawer__section">',
