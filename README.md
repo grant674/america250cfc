@@ -41,6 +41,10 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
   verification issue, ready to approve or send to judging. Judges never see
   pre-scores or verification. Schema in
   [`db/migrations/2026-12-02-prescreening.sql`](db/migrations/2026-12-02-prescreening.sql).
+- Attachments: files applicants uploaded with their application are listed in
+  the admin application drawer with Open and Download links (`admin-attachments`
+  function). The bucket is private; the links are signed and expire after 15
+  minutes. Staff only: judges do not see attachments.
 - IRS EIN check: `applications.ein_check` holds each EIN's status on the IRS's
   public lists (active 501(c)(3), revoked, not found, invalid) and whether the
   IRS name matches. It is matched offline against the IRS bulk files and loaded
