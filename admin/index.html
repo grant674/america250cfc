@@ -154,7 +154,11 @@ function OptanonWrapper() { }
       <input type="checkbox" id="pdf-opt-review" checked />
       <span>Include internal review <em>(status, AI screening, pre-score, verification, judges' scores). Untick for the application only.</em></span>
     </label>
-    <p class="score-edit__note">One file, each application starting on a new page. The file is made in your browser; nothing is sent anywhere.</p>
+    <label class="remove-judge__check">
+      <input type="checkbox" id="pdf-opt-attachments" checked />
+      <span>Include attachments <em>(PDFs and images the applicant uploaded, added after each application. Videos are listed but cannot be included. Left out of a blind copy.)</em></span>
+    </label>
+    <p class="score-edit__note">One file, each application starting on a new page. The file is made in your browser; nothing is sent anywhere. With attachments, a large selection can take a few minutes and make a big file.</p>
     <div class="invite-form__row">
       <button type="button" class="invite-submit" id="pdf-go">Download PDF</button>
       <button type="button" class="admin-judging__toggle" data-pdf-close>Cancel</button>
@@ -706,7 +710,7 @@ function OptanonWrapper() { }
   </div>
 </div>
 
-<script src="/admin/pdf.js?v=4" defer></script>
-<script src="/admin/script.js?v=26" defer></script>
+<script src="/admin/pdf.js?v=5" defer></script>
+<script src="/admin/script.js?v=27" defer></script>
 </body>
 </html>
