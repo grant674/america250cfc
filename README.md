@@ -44,7 +44,9 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
 - Attachments: files applicants uploaded with their application are listed in
   the admin application drawer with Open and Download links (`admin-attachments`
   function). The bucket is private; the links are signed and expire after 15
-  minutes. Staff only: judges do not see attachments.
+  minutes. Staff only: judges do not see attachments. The PDF export can append them
+  after each application (PDFs page for page, images one to a page), except in a
+  blind copy.
 - IRS EIN check: `applications.ein_check` holds each EIN's status on the IRS's
   public lists (active 501(c)(3), revoked, not found, invalid) and whether the
   IRS name matches. It is matched offline against the IRS bulk files and loaded

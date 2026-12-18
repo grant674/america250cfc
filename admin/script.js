@@ -2521,6 +2521,11 @@
   }
   if (pdfModal) {
     pdfModal.addEventListener('click', function (e) { if (e.target.closest('[data-pdf-close]')) closePdfExport(); });
+    // Attachments name the organization, so a blind copy cannot carry them.
+    var pdfOptIdentity = document.getElementById('pdf-opt-identity'), pdfOptAttach = document.getElementById('pdf-opt-attachments');
+    function syncPdfAttachOption() { pdfOptAttach.disabled = !pdfOptIdentity.checked; }
+    pdfOptIdentity.addEventListener('change', syncPdfAttachOption);
+    syncPdfAttachOption();
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && pdfModal.getAttribute('aria-hidden') === 'false') closePdfExport();
     });
@@ -2533,6 +2538,7 @@
         await window.CFCAdminPdf.download(pdfRows, {
           identity: document.getElementById('pdf-opt-identity').checked,
           review: document.getElementById('pdf-opt-review').checked,
+          attachments: document.getElementById('pdf-opt-attachments').checked && document.getElementById('pdf-opt-identity').checked,
         }, function (done, total) {
           if (total > 1) setPdfMsg('Building PDF… ' + done + ' of ' + total);
         });
