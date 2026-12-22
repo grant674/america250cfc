@@ -196,6 +196,8 @@
     doc.setAuthor('America250 Community Futures Challenge');
     doc.setSubject('Confidential application record');
 
+    var appendAttachments = attacher(L, doc, font, bold, italic, clean, false);
+
     for (var appIndex = 0; appIndex < apps.length; appIndex++) {
       layout(apps[appIndex], appIndex);
       if (withFiles) await appendAttachments(apps[appIndex]);
@@ -204,107 +206,6 @@
       if (appIndex % 5 === 4) await new Promise(function (r) { setTimeout(r, 0); });
     }
     return await doc.save();
-
-    // ----- Uploaded files, after the application's own pages -----
-    // An index page lists every file and what happened to it; the files
-    // themselves follow. One unreadable file never stops the export.
-    async function appendAttachments(a) {
-      var files;
-      try {
-        var res = await fetch('/.netlify/functions/admin-attachments?id=' + encodeURIComponent(a.id), { credentials: 'include' });
-        if (!res.ok) throw new Error('status ' + res.status);
-        files = (await res.json()).attachments || [];
-      } catch (err) {
-        console.error('PDF export: attachment list failed for', a.id, err);
-        indexPage(a, [{ name: 'The list of attachments could not be loaded.', note: 'Open the application in the dashboard to see its files.', bad: true }]);
-        return;
-      }
-      if (!files.length) return;
-
-      var index = doc.addPage([PAGE_W, PAGE_H]);
-      var lines = [];
-      for (var i = 0; i < files.length; i++) {
-        var f = files[i], name = f.filename || 'untitled', entry = { name: name };
-        lines.push(entry);
-        if (!f.download_url) { entry.note = 'Not included: the file is missing from storage.'; entry.bad = true; continue; }
-        if (Number(f.size_bytes) > MAX_ATTACH_BYTES) { entry.note = 'Not included: larger than 25 MB. Download it from the dashboard.'; entry.bad = true; continue; }
-        try {
-          var r = await fetch(f.view_url || f.download_url);
-          if (!r.ok) throw new Error('status ' + r.status);
-          var bytes = new Uint8Array(await r.arrayBuffer());
-          var kind = sniff(bytes);
-          if (kind === 'pdf') {
-            var src = await L.PDFDocument.load(bytes);
-            var copied = await doc.copyPages(src, src.getPageIndices());
-            copied.forEach(function (pg) { doc.addPage(pg); });
-            entry.note = 'Included: ' + copied.length + (copied.length === 1 ? ' page' : ' pages') + '.';
-          } else if (kind === 'png' || kind === 'jpg') {
-            var img = kind === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
-            imagePage(img, name);
-            entry.note = 'Included: image, 1 page.';
-          } else {
-            entry.note = 'Not included: ' + (/^video\//.test(f.mime_type || '') ? 'video' : 'this file type') + ' cannot go in a PDF. Download it from the dashboard.';
-            entry.bad = true;
-          }
-        } catch (err) {
-          console.error('PDF export: attachment failed', name, err);
-          entry.note = /encrypt/i.test(String(err && err.message))
-            ? 'Not included: the PDF is password-protected. Download it from the dashboard.'
-            : 'Not included: the file could not be read. Download it from the dashboard.';
-          entry.bad = true;
-        }
-      }
-      indexPage(a, lines, index);
-    }
-    function sniff(b) {
-      if (b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
-      if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'png';
-      if (b.length > 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'jpg';
-      return '';
-    }
-    function fitText(str, f, size, maxW) {
-      var t = clean(str);
-      if (f.widthOfTextAtSize(t, size) <= maxW) return t;
-      while (t.length > 4 && f.widthOfTextAtSize(t + '...', size) > maxW) t = t.slice(0, -2);
-      return t + '...';
-    }
-    function imagePage(img, name) {
-      var pg = doc.addPage([PAGE_W, PAGE_H]);
-      pg.drawText(fitText('Attachment: ' + name, bold, 9, CONTENT_W), { x: M, y: PAGE_H - M - 4, size: 9, font: bold, color: MUTED });
-      var boxW = CONTENT_W, boxH = PAGE_H - 2 * M - 24;
-      var scale = Math.min(boxW / img.width, boxH / img.height, 1);
-      var w = img.width * scale, h = img.height * scale;
-      pg.drawImage(img, { x: M + (boxW - w) / 2, y: M + (boxH - h), width: w, height: h });
-    }
-    function indexPage(a, lines, pg) {
-      pg = pg || doc.addPage([PAGE_W, PAGE_H]);
-      pg.drawRectangle({ x: 0, y: PAGE_H - 30, width: PAGE_W, height: 30, color: BLUE });
-      pg.drawText('AMERICA250 COMMUNITY FUTURES CHALLENGE', { x: M, y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(1, 1, 1) });
-      var tag = 'ATTACHMENTS';
-      pg.drawText(tag, { x: PAGE_W - M - bold.widthOfTextAtSize(tag, 8.5), y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(0.949, 0.831, 0.169) });
-      var y = PAGE_H - 30 - 34;
-      wrap(clean(a.proj_title || 'Untitled application'), bold, 15, CONTENT_W).slice(0, 3).forEach(function (line) {
-        pg.drawText(line, { x: M, y: y, size: 15, font: bold, color: BLUE }); y -= 20;
-      });
-      if (a.org_name) { pg.drawText(fitText(a.org_name, font, 10, CONTENT_W), { x: M, y: y, size: 10, font: font, color: MUTED }); y -= 14; }
-      y -= 6;
-      wrap(clean('Files the applicant uploaded with this application. Those marked as included follow this page, in this order.'), font, 9.5, CONTENT_W).forEach(function (line) {
-        pg.drawText(line, { x: M, y: y, size: 9.5, font: font, color: INK }); y -= 13;
-      });
-      y -= 8;
-      for (var i = 0; i < lines.length; i++) {
-        if (y < M + 40) {
-          pg.drawText(clean('... and ' + (lines.length - i) + ' more. See the dashboard for the full list.'), { x: M, y: y, size: 9, font: italic, color: MUTED });
-          break;
-        }
-        pg.drawLine({ start: { x: M, y: y + 6 }, end: { x: PAGE_W - M, y: y + 6 }, thickness: 0.5, color: RULE });
-        y -= 10;
-        pg.drawText(fitText((i + 1) + '.  ' + lines[i].name, bold, 10, CONTENT_W), { x: M, y: y, size: 10, font: bold, color: INK });
-        y -= 13;
-        pg.drawText(fitText(lines[i].note || '', font, 9, CONTENT_W - 16), { x: M + 16, y: y, size: 9, font: font, color: lines[i].bad ? MAROON : MUTED });
-        y -= 14;
-      }
-    }
 
     function layout(a, index) {
       var pages = [];
@@ -519,10 +420,212 @@
     }
   }
 
+  // ----- Uploaded files, appended to a PDF -----
+  // Returns appendAttachments(app) for one pdf-lib document. It adds an index
+  // page listing every file and what happened to it, then the files
+  // themselves: PDFs page for page, images one to a page. One unreadable file
+  // never stops the export. forJudge: the copy is for a judge, so the index
+  // leaves out the organization name and the staff-only wording.
+  function attacher(L, doc, font, bold, italic, clean, forJudge) {
+    var rgb = L.rgb;
+    var BLUE = rgb(0.106, 0.271, 0.608), MAROON = rgb(0.549, 0.114, 0.251);
+    var INK = rgb(0, 0, 0), MUTED = rgb(0.38, 0.38, 0.38), RULE = rgb(0.82, 0.82, 0.82);
+    var TAIL = forJudge ? '' : ' Download it from the dashboard.';
+    return appendAttachments;
+
+    async function appendAttachments(a) {
+      var files;
+      try {
+        var res = await fetch('/.netlify/functions/admin-attachments?id=' + encodeURIComponent(a.id), { credentials: 'include' });
+        if (!res.ok) throw new Error('status ' + res.status);
+        files = (await res.json()).attachments || [];
+      } catch (err) {
+        console.error('PDF export: attachment list failed for', a.id, err);
+        indexPage(a, [{ name: 'The list of attachments could not be loaded.', note: forJudge ? 'They could not be added to this copy.' : 'Open the application in the dashboard to see its files.', bad: true }]);
+        return;
+      }
+      if (!files.length) return;
+
+      var index = doc.addPage([PAGE_W, PAGE_H]);
+      var lines = [];
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i], name = f.filename || 'untitled', entry = { name: name };
+        lines.push(entry);
+        if (!f.download_url) { entry.note = 'Not included: the file is missing from storage.'; entry.bad = true; continue; }
+        if (Number(f.size_bytes) > MAX_ATTACH_BYTES) { entry.note = 'Not included: larger than 25 MB.' + TAIL; entry.bad = true; continue; }
+        try {
+          var r = await fetch(f.view_url || f.download_url);
+          if (!r.ok) throw new Error('status ' + r.status);
+          var bytes = new Uint8Array(await r.arrayBuffer());
+          var kind = sniff(bytes);
+          if (kind === 'pdf') {
+            var src = await L.PDFDocument.load(bytes);
+            var copied = await doc.copyPages(src, src.getPageIndices());
+            copied.forEach(function (pg) { doc.addPage(pg); });
+            entry.note = 'Included: ' + copied.length + (copied.length === 1 ? ' page' : ' pages') + '.';
+          } else if (kind === 'png' || kind === 'jpg') {
+            var img = kind === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+            imagePage(img, name);
+            entry.note = 'Included: image, 1 page.';
+          } else {
+            entry.note = 'Not included: ' + (/^video\//.test(f.mime_type || '') ? 'video' : 'this file type') + ' cannot go in a PDF.' + TAIL;
+            entry.bad = true;
+          }
+        } catch (err) {
+          console.error('PDF export: attachment failed', name, err);
+          entry.note = /encrypt/i.test(String(err && err.message))
+            ? 'Not included: the PDF is password-protected.' + TAIL
+            : 'Not included: the file could not be read.' + TAIL;
+          entry.bad = true;
+        }
+      }
+      indexPage(a, lines, index);
+    }
+    function sniff(b) {
+      if (b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
+      if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'png';
+      if (b.length > 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'jpg';
+      return '';
+    }
+    function fitText(str, f, size, maxW) {
+      var t = clean(str);
+      if (f.widthOfTextAtSize(t, size) <= maxW) return t;
+      while (t.length > 4 && f.widthOfTextAtSize(t + '...', size) > maxW) t = t.slice(0, -2);
+      return t + '...';
+    }
+    function imagePage(img, name) {
+      var pg = doc.addPage([PAGE_W, PAGE_H]);
+      pg.drawText(fitText('Attachment: ' + name, bold, 9, CONTENT_W), { x: M, y: PAGE_H - M - 4, size: 9, font: bold, color: MUTED });
+      var boxW = CONTENT_W, boxH = PAGE_H - 2 * M - 24;
+      var scale = Math.min(boxW / img.width, boxH / img.height, 1);
+      var w = img.width * scale, h = img.height * scale;
+      pg.drawImage(img, { x: M + (boxW - w) / 2, y: M + (boxH - h), width: w, height: h });
+    }
+    function indexPage(a, lines, pg) {
+      pg = pg || doc.addPage([PAGE_W, PAGE_H]);
+      pg.drawRectangle({ x: 0, y: PAGE_H - 30, width: PAGE_W, height: 30, color: BLUE });
+      pg.drawText('AMERICA250 COMMUNITY FUTURES CHALLENGE', { x: M, y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(1, 1, 1) });
+      var tag = forJudge ? 'APPLICANT HANDOUTS' : 'ATTACHMENTS';
+      pg.drawText(tag, { x: PAGE_W - M - bold.widthOfTextAtSize(tag, 8.5), y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(0.949, 0.831, 0.169) });
+      var y = PAGE_H - 30 - 34;
+      wrap(clean(a.proj_title || 'Untitled application'), bold, 15, CONTENT_W).slice(0, 3).forEach(function (line) {
+        pg.drawText(line, { x: M, y: y, size: 15, font: bold, color: BLUE }); y -= 20;
+      });
+      if (a.org_name && !forJudge) { pg.drawText(fitText(a.org_name, font, 10, CONTENT_W), { x: M, y: y, size: 10, font: font, color: MUTED }); y -= 14; }
+      y -= 6;
+      wrap(clean((forJudge ? 'Supporting files the applicant uploaded with this application. They are provided as background and may name the applicant. ' : 'Files the applicant uploaded with this application. ') + 'Those marked as included follow this page, in this order.'), font, 9.5, CONTENT_W).forEach(function (line) {
+        pg.drawText(line, { x: M, y: y, size: 9.5, font: font, color: INK }); y -= 13;
+      });
+      y -= 8;
+      for (var i = 0; i < lines.length; i++) {
+        if (y < M + 40) {
+          pg.drawText(clean('... and ' + (lines.length - i) + ' more.' + (forJudge ? '' : ' See the dashboard for the full list.')), { x: M, y: y, size: 9, font: italic, color: MUTED });
+          break;
+        }
+        pg.drawLine({ start: { x: M, y: y + 6 }, end: { x: PAGE_W - M, y: y + 6 }, thickness: 0.5, color: RULE });
+        y -= 10;
+        pg.drawText(fitText((i + 1) + '.  ' + lines[i].name, bold, 10, CONTENT_W), { x: M, y: y, size: 10, font: bold, color: INK });
+        y -= 13;
+        pg.drawText(fitText(lines[i].note || '', font, 9, CONTENT_W - 16), { x: M + 16, y: y, size: 9, font: font, color: lines[i].bad ? MAROON : MUTED });
+        y -= 14;
+      }
+    }
+  }
+
+  // ----- Judge copies: one PDF per application, zipped -----
+  // Each file is the judge portal's own score sheet (the application without
+  // applicant or organization details, then the fillable score sheet, built by
+  // /judge/pdf.js) followed by the applicant's uploaded files. The uploads
+  // usually name the organization, so these copies are not blind.
+  var judgeLibPromise = null;
+  function loadJudgePdf() {
+    if (window.CFCJudgePdf) return Promise.resolve(window.CFCJudgePdf);
+    if (!judgeLibPromise) {
+      judgeLibPromise = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = '/judge/pdf.js?v=4';
+        s.onload = function () { window.CFCJudgePdf ? resolve(window.CFCJudgePdf) : reject(new Error('The score sheet builder did not load.')); };
+        s.onerror = function () { judgeLibPromise = null; reject(new Error('Could not load the score sheet builder.')); };
+        document.head.appendChild(s);
+      });
+    }
+    return judgeLibPromise;
+  }
+  function fileSafe(s) {
+    return String(s || 'Application').replace(/[^A-Za-z0-9 &'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70) || 'Application';
+  }
+  // Returns [{ name, bytes }], oldest application first (the judges' queue order).
+  async function buildJudgeCopies(apps, onProgress) {
+    var L = await loadLib();
+    var J = await loadJudgePdf();
+    var list = apps.slice().sort(function (x, y) {
+      return String(x.created_at || '').localeCompare(String(y.created_at || '')) || String(x.id).localeCompare(String(y.id));
+    });
+    var files = [];
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      var sheet = await J.build([a], {}, '');
+      var doc = await L.PDFDocument.load(sheet);
+      var font = await doc.embedFont(L.StandardFonts.Helvetica);
+      var bold = await doc.embedFont(L.StandardFonts.HelveticaBold);
+      var italic = await doc.embedFont(L.StandardFonts.HelveticaOblique);
+      await attacher(L, doc, font, bold, italic, makeSanitizer(font), true)(a);
+      // Keep the score boxes exactly as the judge portal made them.
+      var bytes = await doc.save({ updateFieldAppearances: false });
+      files.push({ name: String(i + 1).padStart(2, '0') + ' - ' + fileSafe(a.proj_title) + '.pdf', bytes: bytes });
+      if (onProgress) onProgress(i + 1, list.length);
+      await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    return files;
+  }
+
+  // Minimal ZIP writer (stored, no compression: PDFs are already compressed).
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), crc = crc32(f.bytes), size = f.bytes.length;
+      var local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+      local.setUint16(8, 0, true); local.setUint16(10, dosTime, true); local.setUint16(12, dosDate, true);
+      local.setUint32(14, crc, true); local.setUint32(18, size, true); local.setUint32(22, size, true);
+      local.setUint16(26, name.length, true); local.setUint16(28, 0, true);
+      parts.push(new Uint8Array(local.buffer), name, f.bytes);
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true); cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true);
+      cen.setUint32(16, crc, true); cen.setUint32(20, size, true); cen.setUint32(24, size, true);
+      cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), name);
+      offset += 30 + name.length + size;
+    });
+    var centralSize = central.reduce(function (n, p) { return n + p.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, centralSize, true); end.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]), { type: 'application/zip' });
+  }
+
   var MAX_ATTACH_BYTES = 25 * 1024 * 1024;
 
   function saveFile(bytes, filename) {
-    var blob = new Blob([bytes], { type: 'application/pdf' });
+    var blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: 'application/pdf' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
@@ -543,6 +646,13 @@
       saveFile(bytes, apps.length === 1
         ? 'CFC-application-' + slug(apps[0].proj_title) + blind + '.pdf'
         : 'CFC-applications-' + apps.length + blind + '-' + stamp + '.pdf');
+    },
+    buildJudgeCopies: buildJudgeCopies,
+    // One file for a single application, otherwise a zip of one PDF each.
+    downloadJudgeCopies: async function (apps, onProgress) {
+      var files = await buildJudgeCopies(apps, onProgress);
+      if (files.length === 1) { saveFile(files[0].bytes, 'CFC-judge-copy-' + slug(apps[0].proj_title) + '.pdf'); return; }
+      saveFile(zipStore(files), 'CFC-judge-copies-' + files.length + '-' + new Date().toISOString().slice(0, 10) + '.zip');
     },
   };
 })();

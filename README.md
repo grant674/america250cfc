@@ -47,6 +47,12 @@ an edge auth gate, backed by Supabase, Resend, and Anthropic.
   minutes. Staff only: judges do not see attachments. The PDF export can append them
   after each application (PDFs page for page, images one to a page), except in a
   blind copy.
+- Copies for judges: the PDF export dialog can also download one PDF per
+  application (zipped): the application without applicant or organization
+  details, the fillable score sheet from `/judge/pdf.js`, then the applicant's
+  uploaded files. The uploads usually name the organization, so these copies are
+  not blind; the judge portal itself still shows no attachments. Scores typed
+  into a copy can be uploaded on the judge's queue page as usual.
 - IRS EIN check: `applications.ein_check` holds each EIN's status on the IRS's
   public lists (active 501(c)(3), revoked, not found, invalid) and whether the
   IRS name matches. It is matched offline against the IRS bulk files and loaded
