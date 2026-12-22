@@ -2553,7 +2553,7 @@
         pdfGo.disabled = false;
       }
     });
-    // Judge copies: blind application + score sheet + the applicant's files,
+    // Judge copies: blind application + score sheet, never the attachments,
     // one PDF each (zipped when there is more than one).
     var pdfJudgeGo = document.getElementById('pdf-judge-go');
     pdfJudgeGo.addEventListener('click', async function () {

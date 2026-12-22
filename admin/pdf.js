@@ -196,7 +196,7 @@
     doc.setAuthor('America250 Community Futures Challenge');
     doc.setSubject('Confidential application record');
 
-    var appendAttachments = attacher(L, doc, font, bold, italic, clean, false);
+    var appendAttachments = attacher(L, doc, font, bold, italic, clean);
 
     for (var appIndex = 0; appIndex < apps.length; appIndex++) {
       layout(apps[appIndex], appIndex);
@@ -424,13 +424,12 @@
   // Returns appendAttachments(app) for one pdf-lib document. It adds an index
   // page listing every file and what happened to it, then the files
   // themselves: PDFs page for page, images one to a page. One unreadable file
-  // never stops the export. forJudge: the copy is for a judge, so the index
-  // leaves out the organization name and the staff-only wording.
-  function attacher(L, doc, font, bold, italic, clean, forJudge) {
+  // never stops the export.
+  function attacher(L, doc, font, bold, italic, clean) {
     var rgb = L.rgb;
     var BLUE = rgb(0.106, 0.271, 0.608), MAROON = rgb(0.549, 0.114, 0.251);
     var INK = rgb(0, 0, 0), MUTED = rgb(0.38, 0.38, 0.38), RULE = rgb(0.82, 0.82, 0.82);
-    var TAIL = forJudge ? '' : ' Download it from the dashboard.';
+    var TAIL = ' Download it from the dashboard.';
     return appendAttachments;
 
     async function appendAttachments(a) {
@@ -441,7 +440,7 @@
         files = (await res.json()).attachments || [];
       } catch (err) {
         console.error('PDF export: attachment list failed for', a.id, err);
-        indexPage(a, [{ name: 'The list of attachments could not be loaded.', note: forJudge ? 'They could not be added to this copy.' : 'Open the application in the dashboard to see its files.', bad: true }]);
+        indexPage(a, [{ name: 'The list of attachments could not be loaded.', note: 'Open the application in the dashboard to see its files.', bad: true }]);
         return;
       }
       if (!files.length) return;
@@ -505,21 +504,21 @@
       pg = pg || doc.addPage([PAGE_W, PAGE_H]);
       pg.drawRectangle({ x: 0, y: PAGE_H - 30, width: PAGE_W, height: 30, color: BLUE });
       pg.drawText('AMERICA250 COMMUNITY FUTURES CHALLENGE', { x: M, y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(1, 1, 1) });
-      var tag = forJudge ? 'APPLICANT HANDOUTS' : 'ATTACHMENTS';
+      var tag = 'ATTACHMENTS';
       pg.drawText(tag, { x: PAGE_W - M - bold.widthOfTextAtSize(tag, 8.5), y: PAGE_H - 19.5, size: 8.5, font: bold, color: rgb(0.949, 0.831, 0.169) });
       var y = PAGE_H - 30 - 34;
       wrap(clean(a.proj_title || 'Untitled application'), bold, 15, CONTENT_W).slice(0, 3).forEach(function (line) {
         pg.drawText(line, { x: M, y: y, size: 15, font: bold, color: BLUE }); y -= 20;
       });
-      if (a.org_name && !forJudge) { pg.drawText(fitText(a.org_name, font, 10, CONTENT_W), { x: M, y: y, size: 10, font: font, color: MUTED }); y -= 14; }
+      if (a.org_name) { pg.drawText(fitText(a.org_name, font, 10, CONTENT_W), { x: M, y: y, size: 10, font: font, color: MUTED }); y -= 14; }
       y -= 6;
-      wrap(clean((forJudge ? 'Supporting files the applicant uploaded with this application. They are provided as background and may name the applicant. ' : 'Files the applicant uploaded with this application. ') + 'Those marked as included follow this page, in this order.'), font, 9.5, CONTENT_W).forEach(function (line) {
+      wrap(clean('Files the applicant uploaded with this application. Those marked as included follow this page, in this order.'), font, 9.5, CONTENT_W).forEach(function (line) {
         pg.drawText(line, { x: M, y: y, size: 9.5, font: font, color: INK }); y -= 13;
       });
       y -= 8;
       for (var i = 0; i < lines.length; i++) {
         if (y < M + 40) {
-          pg.drawText(clean('... and ' + (lines.length - i) + ' more.' + (forJudge ? '' : ' See the dashboard for the full list.')), { x: M, y: y, size: 9, font: italic, color: MUTED });
+          pg.drawText(clean('... and ' + (lines.length - i) + ' more. See the dashboard for the full list.'), { x: M, y: y, size: 9, font: italic, color: MUTED });
           break;
         }
         pg.drawLine({ start: { x: M, y: y + 6 }, end: { x: PAGE_W - M, y: y + 6 }, thickness: 0.5, color: RULE });
@@ -533,10 +532,9 @@
   }
 
   // ----- Judge copies: one PDF per application, zipped -----
-  // Each file is the judge portal's own score sheet (the application without
-  // applicant or organization details, then the fillable score sheet, built by
-  // /judge/pdf.js) followed by the applicant's uploaded files. The uploads
-  // usually name the organization, so these copies are not blind.
+  // Each file is exactly what the judge portal makes (/judge/pdf.js): the
+  // application without applicant or organization details, then the fillable
+  // score sheet. Blind: the applicant's uploaded files are never added.
   var judgeLibPromise = null;
   function loadJudgePdf() {
     if (window.CFCJudgePdf) return Promise.resolve(window.CFCJudgePdf);
@@ -556,7 +554,6 @@
   }
   // Returns [{ name, bytes }], oldest application first (the judges' queue order).
   async function buildJudgeCopies(apps, onProgress) {
-    var L = await loadLib();
     var J = await loadJudgePdf();
     var list = apps.slice().sort(function (x, y) {
       return String(x.created_at || '').localeCompare(String(y.created_at || '')) || String(x.id).localeCompare(String(y.id));
@@ -564,14 +561,7 @@
     var files = [];
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
-      var sheet = await J.build([a], {}, '');
-      var doc = await L.PDFDocument.load(sheet);
-      var font = await doc.embedFont(L.StandardFonts.Helvetica);
-      var bold = await doc.embedFont(L.StandardFonts.HelveticaBold);
-      var italic = await doc.embedFont(L.StandardFonts.HelveticaOblique);
-      await attacher(L, doc, font, bold, italic, makeSanitizer(font), true)(a);
-      // Keep the score boxes exactly as the judge portal made them.
-      var bytes = await doc.save({ updateFieldAppearances: false });
+      var bytes = await J.build([a], {}, '');
       files.push({ name: String(i + 1).padStart(2, '0') + ' - ' + fileSafe(a.proj_title) + '.pdf', bytes: bytes });
       if (onProgress) onProgress(i + 1, list.length);
       await new Promise(function (r) { setTimeout(r, 0); });
