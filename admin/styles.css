@@ -1849,3 +1849,8 @@ button.assign-score--submitted:hover, button.assign-score--draft:hover, button.a
 }
 .attach__btn:hover { border-color: var(--c-blue); background: var(--c-gray); }
 .attach__missing { font-size: 12px; color: var(--c-red); }
+
+/* PDF export dialog: the separate "copies for judges" download. */
+.pdf-judge { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.pdf-judge__title { margin: 0 0 6px; font-size: 0.95rem; }
+.pdf-judge .score-edit__note { margin: 0 0 10px; }

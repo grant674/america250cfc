@@ -2553,6 +2553,29 @@
         pdfGo.disabled = false;
       }
     });
+    // Judge copies: blind application + score sheet + the applicant's files,
+    // one PDF each (zipped when there is more than one).
+    var pdfJudgeGo = document.getElementById('pdf-judge-go');
+    pdfJudgeGo.addEventListener('click', async function () {
+      if (pdfBusy || !pdfRows.length) return;
+      pdfBusy = true;
+      pdfGo.disabled = true; pdfJudgeGo.disabled = true;
+      setPdfMsg('Building judge copies…');
+      try {
+        await window.CFCAdminPdf.downloadJudgeCopies(pdfRows, function (done, total) {
+          setPdfMsg('Building judge copies… ' + done + ' of ' + total);
+        });
+        pdfBusy = false;
+        setPdfMsg('Downloaded.', 'is-ok');
+        setTimeout(closePdfExport, 900);
+      } catch (err) {
+        console.error('Judge copies failed:', err);
+        setPdfMsg((err && err.message) || 'Could not build the judge copies.', 'is-err');
+      } finally {
+        pdfBusy = false;
+        pdfGo.disabled = false; pdfJudgeGo.disabled = false;
+      }
+    });
     document.getElementById('btn-pdf-application').addEventListener('click', function () {
       if (state.activeRow) openPdfExport([state.activeRow]);
     });
